@@ -34,7 +34,7 @@ cargo test
 ```text
 nvu-scraper login                                 Sign in interactively (asks for Student ID & password, hidden echo)
 nvu-scraper logout                                Remove saved session cookies
-nvu-scraper mcp                                   Run stdio MCP server exposing all 36 tools
+nvu-scraper mcp                                   Run stdio MCP server (42 tools, 10 resources, 3 prompts)
 nvu-scraper lms-data [--refresh]                  Fetch core data concurrently -> lms_data.json
 nvu-scraper materials [--refresh]                 Print materials JSON
 nvu-scraper schedule [--refresh]                  Print schedule JSON
@@ -58,7 +58,11 @@ nvu-scraper cache clear                           Remove ~/.lms_cache and LMS_DA
 
 ## MCP Server
 
-Run `nvu-scraper mcp` to expose all 36 LMS endpoints as Model Context Protocol (MCP) tools over stdio (JSON-RPC 2.0, zero extra dependencies):
+Run `nvu-scraper mcp` to start the zero-dependency stdio MCP server (JSON-RPC 2.0) with full `tools`, `resources`, and `prompts` support:
+
+- **42 tools**: 6 power tools (`lms_status`, `lms_overview`, `lms_search`, `lms_refresh_all`, `lms_cache_clear`, `lms_download`), 12 core dataset tools, and all 24 `ENDPOINTS` tools.
+- **10 resources**: `nvu://overview`, `nvu://profile`, `nvu://gpa`, `nvu://schedule`, `nvu://materials`, `nvu://grades`, `nvu://questions`, `nvu://absence`, `nvu://warnings`, `nvu://announcements`.
+- **3 prompts**: `study_plan`, `exam_prep` (takes `subject`), `attendance_check`.
 
 ```json
 {
