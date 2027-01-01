@@ -60,36 +60,219 @@ Base URL: `https://lms.nv.edu.eg`
 | `POST` | `/Questions/GetStduentQuestions` | Cookie | JSON: `{"CourseId": id}` | Fetch questions for a course *(upstream typo `GetStduentQuestions` preserved)* |
 | `GET` | `/Questions/GetSharedQuestionData?QuestionId={id}` | Cookie | Query: `QuestionId` | Fetch answer options and `DefaultMark` for a question |
 
-## Discovered Endpoints (Not Yet Implemented)
+## Full Endpoint Catalog & TODO
 
-| Method | Path | Source | Notes |
-|---|---|---|---|
-| `GET`/`POST` | `/PasswordRecovery/Verification` | Public `/login.aspx` HTML | Password recovery flow |
+Discovered by crawling 44 authenticated portal pages (plus public `/login.aspx`) — **180 unique endpoints** total.
+Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were referenced without an explicit `type:`/`$.get`/`$.post` wrapper in inline JS.
 
-> **Discovery status:** The local session cookie (`~/.lms_cookies.json`) was expired during discovery (`POST /Questions/GetStudentCourses4` returned `[]`), so only the public login page (`/login.aspx` and `/assets/login/login.js`) could be inspected. No unauthenticated guessing/probing of internal routes was performed. Once logged in with a valid `LMS_ID`/`LMS_KEY`, inspect the authenticated dashboard HTML and its referenced JS bundles to enumerate all remaining portal endpoints.
+### Auth & User Profile
+- [x] `GET` `/login.aspx`
+- [x] `POST` `/login.aspx`
+- [ ] `?` `/PasswordRecovery/Verification` *(public `/login.aspx`)*
+- [ ] `POST` `/UserProfile/ChanagePassword` *(upstream typo preserved)*
+- [ ] `POST` `/UserProfile/UpdateUserTheme`
+- [ ] `?` `/Profile/CheckIfUpdateAllowed`
+- [ ] `?` `/Profile/DowloadFile`
+- [ ] `?` `/Profile/GetStudentAcademicData`
+- [ ] `?` `/Profile/GetStudentData_StudentsAffairs`
+- [ ] `?` `/Profile/Gettime`
+- [ ] `POST` `/Profile/SetAnnouncmentsSeen`
+- [ ] `?` `/Profile/StartMergePhoto`
+- [ ] `?` `/Profile/StartuploadPhoto`
+- [ ] `?` `/Profile/StudentFiles`
+- [ ] `POST` `/Profile/UpdateAnnounceStatus`
+- [ ] `?` `/Profile/UpdateStudentData_StudentsAffairs`
+- [ ] `POST` `/Profile/UpdateStudentPhoto_StudentsAffairs`
 
-## TODO
+### E-Learning & Question Bank
+- [x] `GET` `/ELearning/GetStudentElearningCourses`
+- [x] `GET` `/ELearning/DowloadFile`
+- [x] `POST` `/Questions/GetStudentCourses4`
+- [x] `POST` `/Questions/GetStduentQuestions`
+- [x] `GET` `/Questions/GetSharedQuestionData`
+- [ ] `POST` `/Questions/GetEssayQuestionDataSharedStudent`
+- [ ] `?` `/Questions/GetMatchingQuestionDataShared`
+- [ ] `?` `/Questions/GetQuestionsTypes`
+- [ ] `POST` `/Questions/GetShortQuestionDataShared`
+- [ ] `?` `/Questions/QuestionContainer`
+- [ ] `?` `/CoursesSpecs/DownLoadCoursefFile`
+- [ ] `?` `/CoursesSpecs/DownLoadCvFile`
+- [ ] `?` `/CoursesSpecs/GetStudentQuality`
 
-### Endpoint Discovery (Requires Active Authenticated Session)
-- [ ] Log in with `LMS_ID`/`LMS_KEY` and crawl authenticated navigation menus & JS bundles for exact endpoint paths and payloads:
-  - [ ] Student profile & academic info
-  - [ ] Attendance records
-  - [ ] Announcements & notifications
-  - [ ] Upcoming exams / online quizzes & attempt submission status
-  - [ ] Assignments list, deadlines, and submission status
-  - [ ] Course registration / enrolled courses metadata
-  - [ ] Tuition / fees / financial statements
-  - [ ] Internal messages / mail
-  - [ ] Academic calendar / holidays
-  - [ ] Transcript / final semester grades (GPA)
-- [ ] Document `/PasswordRecovery/Verification` request/response format
+### Schedule, Exams & Attendance
+- [x] `POST` `/StudentSchedual/Report_StudentTable`
+- [x] `POST` `/StudentSchedual/GetAllIntervals`
+- [ ] `?` `/StudentSchedual/GetAllHoursDistribution`
+- [ ] `?` `/StudentSchedual/ReportExport_StudentSchedule`
+- [ ] `?` `/StudentExamSchedual/RepoData_StudentExamSchedule`
+- [ ] `?` `/SemesterWorks/Report_StudentAllAbs`
+- [ ] `?` `/SemesterWorks/Report_StudentWarnings`
+- [ ] `?` `/QRCode/ScanCode`
 
-### Implementation Roadmap
-- [ ] Implement newly discovered read-only endpoints behind typed `serde` structs
+### Grades, Results & GPA
+- [x] `POST` `/GradeBook/StudentAssignmentsAndQuizes`
+- [ ] `POST` `/GradeBook/ReportExport_StudentGrades`
+- [ ] `?` `/FinalResult/StudentResult`
+- [ ] `?` `/GPAProgress/RepoChart_SGPAProgress`
+
+### Assignments, Quizzes, Exams & Discussions
+- [ ] `GET` `/Assignment/GetStudentAssignments`
+- [ ] `?` `/Assignment/GetStudentWithGroup`
+- [ ] `?` `/StudentAnswer/AssignmentPage`
+- [ ] `?` `/Quizzes/GetStudentQuizzes`
+- [ ] `?` `/Quizzes/QuizAttempts`
+- [ ] `?` `/ExamQuiz/GetStudentExams`
+- [ ] `?` `/PlacementStudent/GetStudentPlacements`
+- [ ] `?` `/PlacementStudent/PlacementAttempts`
+- [ ] `GET` `/Discussion/GetCourseOfUser`
+- [ ] `?` `/Sessions/SessionPage`
+
+### Course Registration & History
+- [ ] `GET` `/Registered/AddProposalCourse`
+- [ ] `GET` `/Registered/CancelCourseRegisteration`
+- [ ] `?` `/Registered/GetAllHoursDistribution`
+- [ ] `?` `/Registered/GetAllIntervals`
+- [ ] `GET` `/Registered/GetCoursePrerequisites`
+- [ ] `GET` `/Registered/GetCourseSchedual`
+- [ ] `GET` `/Registered/GetOthersPrerequisites`
+- [ ] `?` `/Registered/GetProposalAvailableCourses`
+- [ ] `?` `/Registered/GetProposalCourses`
+- [ ] `GET` `/Registered/GetStudentCourseGradesHistory`
+- [ ] `GET` `/Registered/GetStudentFinancialInfo`
+- [ ] `?` `/Registered/GetStudentProgramGroups`
+- [ ] `?` `/Registered/GetStudentProposalInfo`
+- [ ] `GET` `/Registered/GetStudentResiterationCourses`
+- [ ] `?` `/Registered/GetStudentResiterationInfo`
+- [ ] `?` `/Registered/GetStudentTable`
+- [ ] `GET` `/Registered/RegisterStudentCourse`
+- [ ] `GET` `/Registered/RemoveProposalCourse`
+- [ ] `?` `/Registered/ReportExport_AcademicWarning`
+- [ ] `?` `/Registered/ReportExport_RegisterationProposal`
+- [ ] `?` `/Registered/Report_StudentRegisteredSubjects`
+- [ ] `?` `/Registered/StartMergeWarning`
+- [ ] `?` `/Registered/StartUploadWarning`
+- [ ] `?` `/CourseHistory/GetProgramsubjects_forReg`
+- [ ] `?` `/CourseHistory/Report_StudentRegistrationHistory`
+- [ ] `?` `/Desires/GetStudentDesires`
+- [ ] `POST` `/Desires/UpdateProgramDesires`
+
+### Announcements, Events Calendar & Notifications
+- [ ] `?` `/Announcement/AddEvent`
+- [ ] `?` `/Announcement/AddToDoList`
+- [ ] `POST` `/Announcement/DeleteEvent`
+- [ ] `POST` `/Announcement/GetAllEvents`
+- [ ] `?` `/Announcement/GetAnnouncement`
+- [ ] `?` `/Announcement/GetEventsTypes`
+- [ ] `?` `/Announcement/GetTodayEvents`
+- [ ] `POST` `/Announcement/UpdateAnnounceStatus`
+- [ ] `POST` `/Announcement/UpdateEventDate`
+- [ ] `POST` `/Announcement/UpdateSkipStatus`
+- [ ] `POST` `/Home/UpdateAnnounceStatus`
+- [ ] `POST` `/announcements/Setannouncementseen`
+- [ ] `?` `/Notifications/GetNotifications`
+- [ ] `?` `/Notifications/GetStudentLatestNotifications`
+- [ ] `POST` `/Notifications/SetNotificationSeen`
+
+### Messages & Meetings
+- [ ] `POST` `/Messages/AddMessages`
+- [ ] `POST` `/Messages/DoSeenBetweenTwoUserMessage`
+- [ ] `?` `/Messages/Download`
+- [ ] `POST` `/Messages/GetChatBetweenTwoUsers`
+- [ ] `?` `/Messages/GetStudentLatestMessages`
+- [ ] `POST` `/Messages/GetStudentOnlineMess`
+- [ ] `?` `/Messages/StartMerge`
+- [ ] `?` `/Messages/StartUpload`
+- [ ] `?` `/QriibStudentMeeting/GetMeetingObj`
+- [ ] `?` `/QriibStudentMeeting/GetMeetingOpenedNow`
+- [ ] `GET` `/QriibStudentMeeting/GetStudentMeeting`
+- [ ] `POST` `/QriibStudentMeeting/JoinMeeting`
+- [ ] `?` `/QriibStudentMeeting/JoinMeetingVlc`
+- [ ] `?` `/QriibStudentMeeting/LeaveMeetingVlc`
+- [ ] `?` `/QriibStudentMeeting/Meeting`
+- [ ] `GET` `/StudentMeeting/LeaveMeetingVlc`
+- [ ] `?` `/StudentMeeting/createMember`
+
+### Financial & Balance Requests
+- [ ] `?` `/Financial/Dowload`
+- [ ] `?` `/Financial/RepoData_GetStudentHoursRequests`
+- [ ] `?` `/Financial/Report_StudentStatmentNew`
+- [ ] `?` `/Financial/StudentStatmentNew`
+- [ ] `?` `/StudentBalanceRequest/BankTypes`
+- [ ] `?` `/StudentBalanceRequest/CheckValidation`
+- [ ] `?` `/StudentBalanceRequest/CheckValidationFawry`
+- [ ] `?` `/StudentBalanceRequest/Download`
+- [ ] `POST` `/StudentBalanceRequest/GetDays`
+- [ ] `?` `/StudentBalanceRequest/StartMerge`
+- [ ] `?` `/StudentBalanceRequest/StartMergeFawry`
+- [ ] `?` `/StudentBalanceRequest/StartUpload`
+- [ ] `?` `/StudentBalanceRequest/StartUploadFawry`
+- [ ] `?` `/StudentFinancial/AddPaymentGraduationPermission`
+- [ ] `?` `/StudentFinancial/AddPaymentPermission`
+- [ ] `POST` `/StudentFinancial/DeleteGraduationPermission`
+- [ ] `POST` `/StudentFinancial/DeletePermission`
+- [ ] `?` `/StudentFinancial/GetBusLocationCost`
+- [ ] `?` `/StudentFinancial/GetDataBySemesterId`
+- [ ] `?` `/StudentFinancial/GetNutritionCost`
+- [ ] `?` `/StudentFinancial/GetRoomCost`
+- [ ] `POST` `/StudentFinancial/GraduationPermissionPaymentObj`
+- [ ] `POST` `/StudentFinancial/LoadStudentGraduation`
+- [ ] `?` `/StudentFinancial/PermissionPaymentObj`
+- [ ] `?` `/StudentFinancial/StudentGraduationArchieve`
+- [ ] `?` `/StudentFinancial/StudentPermissionsArchieve`
+- [ ] `?` `/StudentFinancial/UpdatePaymentGraduationPermission`
+- [ ] `?` `/StudentFinancial/UpdatePaymentPermission`
+
+### Documents, Events, Military, Questionnaires, Support & Videos
+- [ ] `?` `/Documents/DocumentRequestList`
+- [ ] `?` `/Documents/DocumentServicesList`
+- [ ] `?` `/Documents/RequestDetails`
+- [ ] `?` `/Documents/RequestDocument`
+- [ ] `?` `/Documents/RequestDocumentUpdate`
+- [ ] `?` `/StudentEvents/AddGroupStudentEvent`
+- [ ] `?` `/StudentEvents/AddStudentEvent`
+- [ ] `?` `/StudentEvents/EventStudentsArchieve`
+- [ ] `?` `/StudentEvents/EventStudentsPlaysArchieve`
+- [ ] `?` `/MilitaryServices/ChangeSize`
+- [ ] `?` `/MilitaryServices/DeleteStudentBySelf`
+- [ ] `POST` `/MilitaryServices/GetUniformSize`
+- [ ] `?` `/MilitaryServices/RegisterStudentBySelf`
+- [ ] `GET` `/MilitaryServices/StudentMilitaryServiceList`
+- [ ] `POST` `/Questionnaire/CheckIfQuestionnaireIsFinish`
+- [ ] `POST` `/Questionnaire/GetCourseQustions`
+- [ ] `?` `/Questionnaire/GetQuestionnaireSubjects`
+- [ ] `?` `/Questionnaire/Questionnaire`
+- [ ] `POST` `/Questionnaire/SubmitQuestionnaireAnswers`
+- [ ] `?` `/StudentQuestionnaire/StudentQuestionnaireList`
+- [ ] `?` `/StudentQuestionnaire/StudentQuestionnaireQuestions`
+- [ ] `POST` `/StudentQuestionnaire/SubmitQuestionnaireAnswers`
+- [ ] `?` `/Support/AddSupportTicket`
+- [ ] `?` `/Support/Addcomment`
+- [ ] `?` `/Support/DeletSupportTicket`
+- [ ] `?` `/Support/Deletecomment`
+- [ ] `?` `/Support/GetSupportTickets`
+- [ ] `?` `/Support/Replycomment`
+- [ ] `?` `/Support/StartMerge`
+- [ ] `?` `/Support/StartUpload`
+- [ ] `?` `/Support/Updatecomment`
+- [ ] `?` `/SystemReports/Dowload`
+- [ ] `POST` `/Videos/AddVideoComment`
+- [ ] `POST` `/Videos/AddVideoCommentReply`
+- [ ] `POST` `/Videos/DeleteVideoComment`
+- [ ] `?` `/Videos/GetStaffVideos`
+- [ ] `POST` `/Videos/GetVideoData`
+- [ ] `POST` `/Videos/GetVideoLikes`
+- [ ] `POST` `/Videos/UnlikeVideo`
+- [ ] `POST` `/Videos/UpdateVideoComment`
+- [ ] `?` `/Videos/Videos`
+- [ ] `POST` `/Videos/WatchVideo`
+- [ ] `POST` `/Videos/likeVideo`
+
+## Rust API Roadmap
+- [ ] Implement high-value read-only endpoints first (`StudentResult`, `RepoChart_SGPAProgress`, `Report_StudentAllAbs`, `Report_StudentWarnings`, `RepoData_StudentExamSchedule`, `GetStudentAssignments`, `GetStudentQuizzes`, `GetStudentExams`, `GetNotifications`, `GetStudentAcademicData`)
+- [ ] Add essay/short/matching question answer fetchers (`GetEssayQuestionDataSharedStudent`, `GetShortQuestionDataShared`, `GetMatchingQuestionDataShared`)
 - [ ] Add automatic single re-login retry when an endpoint or download returns `SessionError` mid-run
 - [ ] Replace `serde_json::Value` with concrete types (`i64`/`String`) on fields whose upstream types are confirmed stable
 - [ ] Extract `src/lib.rs` so external Rust apps can consume `Lms` directly without shelling out to the CLI
-- [ ] Add structured error reporting for partial failures in `fetch_answers` (e.g. HTTP status breakdown / optional `--verbose`)
 - [ ] Add integration tests using a local mock HTTP server covering login redirects, `SessionError` detection, and atomic cache writes
 - [ ] Wire `LMSService.qml` (in the NVU Quickshell plugin) to invoke the compiled `nvu-scraper` binary instead of `scraper.py`
 
