@@ -32,12 +32,22 @@ cargo test
 ### Commands
 
 ```text
-nvu-scraper lms-data [--refresh]                  Fetch all data concurrently -> lms_data.json
+nvu-scraper lms-data [--refresh]                  Fetch core data concurrently -> lms_data.json
 nvu-scraper materials [--refresh]                 Print materials JSON
 nvu-scraper schedule [--refresh]                  Print schedule JSON
 nvu-scraper grades [--refresh]                    Print grades JSON
 nvu-scraper questions [--refresh]                 Print question bank JSON (no answers)
 nvu-scraper answers [--sub NAME] [--refresh]      Fetch question answers & merge into lms_data.json
+nvu-scraper profile [--refresh]                   Print student academic profile JSON
+nvu-scraper gpa [--refresh]                       Print semester/cumulative GPA progress JSON
+nvu-scraper absence [--refresh]                   Print lecture absence records JSON
+nvu-scraper warnings [--refresh]                  Print absence warnings JSON
+nvu-scraper assignments [--refresh]               Print student assignments JSON
+nvu-scraper quizzes [--refresh]                   Print student quizzes JSON
+nvu-scraper exams [--refresh]                     Print student exams JSON
+nvu-scraper announcements [--refresh]             Print announcements & unread counts JSON
+nvu-scraper results [--refresh]                   Print final results JSON
+nvu-scraper exam-schedule [--refresh]             Print exam schedule JSON
 nvu-scraper download --all [--dist DIR] [--workers N]
 nvu-scraper download --url URL [--dist DIR]
 nvu-scraper cache clear                           Remove ~/.lms_cache and LMS_DATA_FILE
@@ -59,6 +69,16 @@ Base URL: `https://lms.nv.edu.eg`
 | `POST` | `/Questions/GetStudentCourses4` | Cookie | Empty body | List courses with question banks (also used as session health check) |
 | `POST` | `/Questions/GetStduentQuestions` | Cookie | JSON: `{"CourseId": id}` | Fetch questions for a course *(upstream typo `GetStduentQuestions` preserved)* |
 | `GET` | `/Questions/GetSharedQuestionData?QuestionId={id}` | Cookie | Query: `QuestionId` | Fetch answer options and `DefaultMark` for a question |
+| `GET` | `/Profile/GetStudentAcademicData` | Cookie | — | Student academic profile, level, hours, GPA, advisor, warning count |
+| `GET` | `/GPAProgress/RepoChart_SGPAProgress` | Cookie | — | Semester/cumulative GPA progress history |
+| `GET` | `/SemesterWorks/Report_StudentAllAbs` | Cookie | — | Per-lecture attendance & absence records |
+| `GET` | `/SemesterWorks/Report_StudentWarnings` | Cookie | — | Per-course absence warnings |
+| `GET` | `/Assignment/GetStudentAssignments` | Cookie | — | Student assignments grouped by course |
+| `GET` | `/Quizzes/GetStudentQuizzes` | Cookie | — | Student quizzes with dates, attempts, grades, status |
+| `GET` | `/ExamQuiz/GetStudentExams` | Cookie | — | Student exams with dates, attempts, grades, status |
+| `GET` | `/Announcement/GetAnnouncement` | Cookie | — | Announcements list + notification/announcement/message unread counts |
+| `GET` | `/FinalResult/StudentResult` | Cookie | — | Final semester results |
+| `GET` | `/StudentExamSchedual/RepoData_StudentExamSchedule` | Cookie | — | Exam schedule *(upstream typo `StudentExamSchedual` preserved)* |
 
 ## Full Endpoint Catalog & TODO
 
@@ -73,7 +93,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `POST` `/UserProfile/UpdateUserTheme`
 - [ ] `?` `/Profile/CheckIfUpdateAllowed`
 - [ ] `?` `/Profile/DowloadFile`
-- [ ] `?` `/Profile/GetStudentAcademicData`
+- [x] `GET` `/Profile/GetStudentAcademicData`
 - [ ] `?` `/Profile/GetStudentData_StudentsAffairs`
 - [ ] `?` `/Profile/Gettime`
 - [ ] `POST` `/Profile/SetAnnouncmentsSeen`
@@ -104,24 +124,24 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [x] `POST` `/StudentSchedual/GetAllIntervals`
 - [ ] `?` `/StudentSchedual/GetAllHoursDistribution`
 - [ ] `?` `/StudentSchedual/ReportExport_StudentSchedule`
-- [ ] `?` `/StudentExamSchedual/RepoData_StudentExamSchedule`
-- [ ] `?` `/SemesterWorks/Report_StudentAllAbs`
-- [ ] `?` `/SemesterWorks/Report_StudentWarnings`
+- [x] `GET` `/StudentExamSchedual/RepoData_StudentExamSchedule`
+- [x] `GET` `/SemesterWorks/Report_StudentAllAbs`
+- [x] `GET` `/SemesterWorks/Report_StudentWarnings`
 - [ ] `?` `/QRCode/ScanCode`
 
 ### Grades, Results & GPA
 - [x] `POST` `/GradeBook/StudentAssignmentsAndQuizes`
 - [ ] `POST` `/GradeBook/ReportExport_StudentGrades`
-- [ ] `?` `/FinalResult/StudentResult`
-- [ ] `?` `/GPAProgress/RepoChart_SGPAProgress`
+- [x] `GET` `/FinalResult/StudentResult`
+- [x] `GET` `/GPAProgress/RepoChart_SGPAProgress`
 
 ### Assignments, Quizzes, Exams & Discussions
-- [ ] `GET` `/Assignment/GetStudentAssignments`
+- [x] `GET` `/Assignment/GetStudentAssignments`
 - [ ] `?` `/Assignment/GetStudentWithGroup`
 - [ ] `?` `/StudentAnswer/AssignmentPage`
-- [ ] `?` `/Quizzes/GetStudentQuizzes`
+- [x] `GET` `/Quizzes/GetStudentQuizzes`
 - [ ] `?` `/Quizzes/QuizAttempts`
-- [ ] `?` `/ExamQuiz/GetStudentExams`
+- [x] `GET` `/ExamQuiz/GetStudentExams`
 - [ ] `?` `/PlacementStudent/GetStudentPlacements`
 - [ ] `?` `/PlacementStudent/PlacementAttempts`
 - [ ] `GET` `/Discussion/GetCourseOfUser`
@@ -161,7 +181,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/Announcement/AddToDoList`
 - [ ] `POST` `/Announcement/DeleteEvent`
 - [ ] `POST` `/Announcement/GetAllEvents`
-- [ ] `?` `/Announcement/GetAnnouncement`
+- [x] `GET` `/Announcement/GetAnnouncement`
 - [ ] `?` `/Announcement/GetEventsTypes`
 - [ ] `?` `/Announcement/GetTodayEvents`
 - [ ] `POST` `/Announcement/UpdateAnnounceStatus`
@@ -268,7 +288,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `POST` `/Videos/likeVideo`
 
 ## Rust API Roadmap
-- [ ] Implement high-value read-only endpoints first (`StudentResult`, `RepoChart_SGPAProgress`, `Report_StudentAllAbs`, `Report_StudentWarnings`, `RepoData_StudentExamSchedule`, `GetStudentAssignments`, `GetStudentQuizzes`, `GetStudentExams`, `GetNotifications`, `GetStudentAcademicData`)
+- [x] Implement high-value read-only endpoints first (`StudentResult`, `RepoChart_SGPAProgress`, `Report_StudentAllAbs`, `Report_StudentWarnings`, `RepoData_StudentExamSchedule`, `GetStudentAssignments`, `GetStudentQuizzes`, `GetStudentExams`, `GetAnnouncement`, `GetStudentAcademicData`)
 - [ ] Add essay/short/matching question answer fetchers (`GetEssayQuestionDataSharedStudent`, `GetShortQuestionDataShared`, `GetMatchingQuestionDataShared`)
 - [ ] Add automatic single re-login retry when an endpoint or download returns `SessionError` mid-run
 - [ ] Replace `serde_json::Value` with concrete types (`i64`/`String`) on fields whose upstream types are confirmed stable

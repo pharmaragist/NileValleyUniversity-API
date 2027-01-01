@@ -374,6 +374,150 @@ type ScheduleMap = BTreeMap<String, Vec<ScheduleEntry>>;
 type GradesMap = BTreeMap<String, Vec<GradeEntry>>;
 type QuestionsMap = BTreeMap<String, Vec<Question>>;
 
+// ---------------------------------------------------------------------------
+// Extended read-only schemas (live-verified against lms.nv.edu.eg)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StudentProfile {
+    #[serde(rename = "Student_ID", default)]
+    student_id: serde_json::Value,
+    #[serde(rename = "Student_Name", default)]
+    student_name: String,
+    #[serde(rename = "Faculty", default)]
+    faculty: String,
+    #[serde(rename = "Program", default)]
+    program: String,
+    #[serde(rename = "Level", default)]
+    level: Option<i64>,
+    #[serde(rename = "TP_Hours", default)]
+    completed_hours: Option<f64>,
+    #[serde(rename = "RequiredHours", default)]
+    required_hours: Option<f64>,
+    #[serde(rename = "Genral_Grade", default)]
+    general_grade: Option<f64>,
+    #[serde(rename = "AbsenceWarningsNo", default)]
+    absence_warnings_count: Option<i64>,
+    #[serde(rename = "RegisteredCoursesCount", default)]
+    registered_courses_count: Option<i64>,
+    #[serde(rename = "Suspended_Count", default)]
+    suspended_count: Option<i64>,
+    #[serde(rename = "Q_count", default)]
+    question_count: Option<i64>,
+    #[serde(rename = "AcademicGuidance", default)]
+    academic_guidance: Option<String>,
+    #[serde(rename = "Student_Status2", default)]
+    student_status: Option<String>,
+    #[serde(rename = "IsBlocked", default)]
+    is_blocked: Option<bool>,
+    #[serde(rename = "PhotoPath", default)]
+    photo_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct GpaEntry {
+    #[serde(rename = "Year_Semester", default)]
+    semester: String,
+    #[serde(rename = "SGPA", default)]
+    sgpa: Option<f64>,
+    #[serde(rename = "CGPA", default)]
+    cgpa: Option<f64>,
+    #[serde(rename = "Graduate", default)]
+    graduate: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct AbsenceRecord {
+    #[serde(rename = "CourseId", default)]
+    course_id: serde_json::Value,
+    #[serde(rename = "Code", default)]
+    code: String,
+    #[serde(rename = "Name", default)]
+    name: String,
+    #[serde(rename = "LectureId", default)]
+    lecture_id: serde_json::Value,
+    #[serde(rename = "LectureWeek", default)]
+    lecture_week: Option<String>,
+    #[serde(rename = "LectureDate", default)]
+    lecture_date: Option<String>,
+    #[serde(rename = "NameEn_distribution", default)]
+    distribution: Option<String>,
+    #[serde(rename = "IsAbsent", default)]
+    is_absent: Option<bool>,
+    #[serde(rename = "AbsentRatio", default)]
+    absent_ratio: Option<String>,
+    #[serde(rename = "LastUpdateFrom", default)]
+    last_update_from: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct AbsenceWarning {
+    #[serde(rename = "CourseId", default)]
+    course_id: serde_json::Value,
+    #[serde(rename = "Code", default)]
+    code: String,
+    #[serde(rename = "Name", default)]
+    name: String,
+    #[serde(rename = "LectureId", default)]
+    lecture_id: serde_json::Value,
+    #[serde(rename = "LectureDate", default)]
+    lecture_date: Option<String>,
+    #[serde(rename = "NameEn_distribution", default)]
+    distribution: Option<String>,
+    #[serde(rename = "WarningsNo", default)]
+    warnings_count: Option<i64>,
+    #[serde(rename = "WarningNum", default)]
+    warning_num: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct QuizOrExam {
+    #[serde(rename = "Quiz_Id", default)]
+    quiz_id: Option<serde_json::Value>,
+    #[serde(rename = "QuizName", default)]
+    quiz_name: Option<String>,
+    #[serde(rename = "CourseId", default)]
+    course_id: serde_json::Value,
+    #[serde(rename = "Code", default)]
+    code: String,
+    #[serde(rename = "Name", default)]
+    course_name: String,
+    #[serde(rename = "StartDate", default)]
+    start_date: Option<String>,
+    #[serde(rename = "EndDate", default)]
+    end_date: Option<String>,
+    #[serde(rename = "RemainingTime", default)]
+    remaining_time: Option<String>,
+    #[serde(rename = "AttemptsNo", default)]
+    attempts: Option<i64>,
+    #[serde(rename = "Grade", default)]
+    grade: Option<f64>,
+    #[serde(rename = "MaxGrade", default)]
+    max_grade: Option<f64>,
+    #[serde(rename = "IsPassed", default)]
+    is_passed: Option<i64>,
+    #[serde(rename = "IsEnded", default)]
+    is_ended: Option<i64>,
+    #[serde(rename = "IsStarted", default)]
+    is_started: Option<i64>,
+    #[serde(rename = "Inprogress", default)]
+    in_progress: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct AnnouncementsSummary {
+    #[serde(rename = "AnnList", default)]
+    items: Vec<serde_json::Value>,
+    #[serde(rename = "NotificationCount", default)]
+    notification_count: i64,
+    #[serde(rename = "AnnouncementCount", default)]
+    announcement_count: i64,
+    #[serde(rename = "MessageCount", default)]
+    message_count: i64,
+    #[serde(rename = "IsSkip", default)]
+    is_skip: bool,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct LmsData {
     #[serde(default)]
@@ -738,6 +882,22 @@ impl Lms {
         Ok(req.call()?.body_mut().read_json::<T>()?)
     }
 
+    fn get_cached<T: Serialize + DeserializeOwned>(
+        &self,
+        cache_key: &str,
+        path: &str,
+        refresh: bool,
+    ) -> Result<T> {
+        if !refresh {
+            if let Some(cached) = read_cache(cache_key) {
+                return Ok(cached);
+            }
+        }
+        let data: T = self.get_json(&format!("{BASE}{path}"))?;
+        write_cache(cache_key, &data)?;
+        Ok(data)
+    }
+
     fn post_json<T: DeserializeOwned>(&self, url: &str, body: Option<&serde_json::Value>) -> Result<T> {
         let mut req = self.agent.post(url);
         if let Some(ch) = &self.cookie_header {
@@ -856,6 +1016,50 @@ impl Lms {
             agent,
             cookie_header: jar.header_string(),
         })
+    }
+
+    fn get_profile(&self, refresh: bool) -> Result<Vec<StudentProfile>> {
+        self.get_cached("profile", "/Profile/GetStudentAcademicData", refresh)
+    }
+
+    fn get_gpa(&self, refresh: bool) -> Result<Vec<GpaEntry>> {
+        self.get_cached("gpa", "/GPAProgress/RepoChart_SGPAProgress", refresh)
+    }
+
+    fn get_absence(&self, refresh: bool) -> Result<Vec<AbsenceRecord>> {
+        self.get_cached("absence", "/SemesterWorks/Report_StudentAllAbs", refresh)
+    }
+
+    fn get_warnings(&self, refresh: bool) -> Result<Vec<AbsenceWarning>> {
+        self.get_cached("warnings", "/SemesterWorks/Report_StudentWarnings", refresh)
+    }
+
+    fn get_assignments(&self, refresh: bool) -> Result<Vec<serde_json::Value>> {
+        self.get_cached("assignments", "/Assignment/GetStudentAssignments", refresh)
+    }
+
+    fn get_quizzes(&self, refresh: bool) -> Result<Vec<QuizOrExam>> {
+        self.get_cached("quizzes", "/Quizzes/GetStudentQuizzes", refresh)
+    }
+
+    fn get_exams(&self, refresh: bool) -> Result<Vec<QuizOrExam>> {
+        self.get_cached("exams", "/ExamQuiz/GetStudentExams", refresh)
+    }
+
+    fn get_announcements(&self, refresh: bool) -> Result<AnnouncementsSummary> {
+        self.get_cached("announcements", "/Announcement/GetAnnouncement", refresh)
+    }
+
+    fn get_results(&self, refresh: bool) -> Result<Vec<serde_json::Value>> {
+        self.get_cached("results", "/FinalResult/StudentResult", refresh)
+    }
+
+    fn get_exam_schedule(&self, refresh: bool) -> Result<Vec<serde_json::Value>> {
+        self.get_cached(
+            "exam_schedule",
+            "/StudentExamSchedual/RepoData_StudentExamSchedule",
+            refresh,
+        )
     }
 
     fn get_materials(&self, refresh: bool) -> Result<MaterialsMap> {
@@ -1226,6 +1430,16 @@ enum Command {
     Grades,
     Questions,
     Answers { sub: Option<String> },
+    Profile,
+    Gpa,
+    Absence,
+    Warnings,
+    Assignments,
+    Quizzes,
+    Exams,
+    Announcements,
+    Results,
+    ExamSchedule,
     Download {
         all: bool,
         url: Option<String>,
@@ -1238,12 +1452,22 @@ fn print_usage() {
     eprintln!("Usage: nvu-scraper <command> [options]");
     eprintln!();
     eprintln!("Commands:");
-    eprintln!("  lms-data        Fetch all data (materials, schedule, grades, questions) -> lms_data.json");
+    eprintln!("  lms-data        Fetch core data (materials, schedule, grades, questions) -> lms_data.json");
     eprintln!("  materials       Print materials JSON");
     eprintln!("  schedule        Print schedule JSON");
     eprintln!("  grades          Print grades JSON");
     eprintln!("  questions       Print question bank JSON (no answers)");
     eprintln!("  answers [--sub] Fetch answers for questions (optionally filter by subject)");
+    eprintln!("  profile         Print student academic profile JSON");
+    eprintln!("  gpa             Print semester/cumulative GPA progress JSON");
+    eprintln!("  absence         Print lecture absence records JSON");
+    eprintln!("  warnings        Print absence warnings JSON");
+    eprintln!("  assignments     Print student assignments JSON");
+    eprintln!("  quizzes         Print student quizzes JSON");
+    eprintln!("  exams           Print student exams JSON");
+    eprintln!("  announcements   Print announcements & unread counts JSON");
+    eprintln!("  results         Print final results JSON");
+    eprintln!("  exam-schedule   Print exam schedule JSON");
     eprintln!("  cache clear     Clear cached data");
     eprintln!("  download [dir]  Download materials to directory");
     eprintln!();
@@ -1289,6 +1513,16 @@ fn parse_args(args: &[String]) -> Result<(Command, bool)> {
         "schedule" => Command::Schedule,
         "grades" => Command::Grades,
         "questions" => Command::Questions,
+        "profile" => Command::Profile,
+        "gpa" => Command::Gpa,
+        "absence" => Command::Absence,
+        "warnings" => Command::Warnings,
+        "assignments" => Command::Assignments,
+        "quizzes" => Command::Quizzes,
+        "exams" => Command::Exams,
+        "announcements" => Command::Announcements,
+        "results" => Command::Results,
+        "exam-schedule" => Command::ExamSchedule,
         "answers" => {
             let mut sub = None;
             let mut i = 0;
@@ -1435,6 +1669,36 @@ fn run() -> Result<()> {
         }
         Command::Questions => {
             println!("{}", serde_json::to_string_pretty(&lms.get_question_bank(refresh)?)?);
+        }
+        Command::Profile => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_profile(refresh)?)?);
+        }
+        Command::Gpa => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_gpa(refresh)?)?);
+        }
+        Command::Absence => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_absence(refresh)?)?);
+        }
+        Command::Warnings => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_warnings(refresh)?)?);
+        }
+        Command::Assignments => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_assignments(refresh)?)?);
+        }
+        Command::Quizzes => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_quizzes(refresh)?)?);
+        }
+        Command::Exams => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_exams(refresh)?)?);
+        }
+        Command::Announcements => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_announcements(refresh)?)?);
+        }
+        Command::Results => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_results(refresh)?)?);
+        }
+        Command::ExamSchedule => {
+            println!("{}", serde_json::to_string_pretty(&lms.get_exam_schedule(refresh)?)?);
         }
         Command::Answers { sub } => {
             let mut data = lms.get_question_bank(refresh)?;
