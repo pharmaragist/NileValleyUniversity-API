@@ -84,13 +84,25 @@ Base URL: `https://lms.nv.edu.eg`
 
 ## Full Endpoint Catalog & TODO
 
-Discovered by crawling 44 authenticated portal pages (plus public `/login.aspx`) — **180 unique endpoints** total.
+Discovered by crawling 44 authenticated portal pages, depth-2 sub-pages, `/signalr/hubs`, JS bundles, and public `/login.aspx` — **200+ unique endpoints & 3 SignalR hubs**.
 Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were referenced without an explicit `type:`/`$.get`/`$.post` wrapper in inline JS.
+
+### Real-Time SignalR Hubs (`/signalr/hubs`)
+- [ ] `hub:announcementHub`
+- [ ] `hub:getOnlineHub`
+- [ ] `hub:notificationHUB`
 
 ### Auth & User Profile
 - [x] `GET` `/login.aspx`
 - [x] `POST` `/login.aspx`
+- [ ] `?` `/Login/Lock`
+- [ ] `?` `/Login/UnLockScreen`
+- [ ] `?` `/Login/SignOut`
 - [ ] `?` `/PasswordRecovery/Verification` *(public `/login.aspx`)*
+- [ ] `?` `/PasswordRecovery/SubmitMobileNumber`
+- [ ] `?` `/PasswordRecovery/VerifiyCode` *(upstream typo preserved)*
+- [ ] `?` `/PasswordRecovery/RecoverPassword`
+- [ ] `?` `/UserProfile/AccountSettings`
 - [ ] `POST` `/UserProfile/ChanagePassword` *(upstream typo preserved)*
 - [ ] `POST` `/UserProfile/UpdateUserTheme`
 - [ ] `?` `/Profile/CheckIfUpdateAllowed`
@@ -143,9 +155,19 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/StudentAnswer/AssignmentPage`
 - [x] `GET` `/Quizzes/GetStudentQuizzes`
 - [ ] `?` `/Quizzes/QuizAttempts`
+- [ ] `?` `/Quizzes/QuizStart`
+- [ ] `?` `/Quizzes/GetStudentAttempts`
+- [ ] `?` `/Quizzes/StartStudentAttempt`
+- [ ] `?` `/Quizzes/SubmitStudentAttempt`
+- [ ] `?` `/Quizzes/AttemptAnswers`
+- [ ] `?` `/Quizzes/CheckRoomSecurity`
 - [x] `GET` `/ExamQuiz/GetStudentExams`
 - [x] `GET` `/PlacementStudent/GetStudentPlacements`
 - [ ] `?` `/PlacementStudent/PlacementAttempts`
+- [ ] `?` `/PlacementStudent/GetStudentAttempts`
+- [ ] `?` `/PlacementStudent/StartAttempt`
+- [ ] `?` `/PlacementStudent/StartStudentAttempt`
+- [ ] `?` `/PlacementStudent/AttemptAnswers`
 - [x] `GET` `/Discussion/GetCourseOfUser`
 - [ ] `?` `/Sessions/SessionPage`
 
@@ -245,6 +267,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/StudentFinancial/UpdatePaymentPermission`
 
 ### Documents, Events, Military, Questionnaires, Support & Videos
+- [ ] `?` `/Documents/EnrollmentCertificate`
 - [x] `GET` `/Documents/DocumentRequestList`
 - [x] `GET` `/Documents/DocumentServicesList`
 - [ ] `?` `/Documents/RequestDetails`
