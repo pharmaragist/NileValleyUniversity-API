@@ -5,11 +5,12 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::env;
 use std::fmt;
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command as ProcCommand;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{mpsc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 use ureq::http::{HeaderMap, StatusCode};
@@ -19,12 +20,9 @@ use url::Url;
 const BASE: &str = "https://lms.nv.edu.eg";
 const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36";
 const ANSWER_CONCURRENCY: usize = 20;
+const COURSE_CONCURRENCY: usize = 8;
 const DOWNLOAD_CONCURRENCY: usize = 3;
 const MAX_REDIRECTS: usize = 10;
-
-// ---------------------------------------------------------------------------
-// Error type
-// ---------------------------------------------------------------------------
 
 #[derive(Debug)]
 enum AppError {
@@ -78,33 +76,40 @@ impl From<url::ParseError> for AppError {
 
 type Result<T> = std::result::Result<T, AppError>;
 
-// ---------------------------------------------------------------------------
-// Bounded parallel runner (zero async runtime bloat, real OS threads)
-// ---------------------------------------------------------------------------
+fn lock_queue<T>(m: &Mutex<VecDeque<T>>) -> std::sync::MutexGuard<'_, VecDeque<T>> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
 
-fn run_bounded<T, F>(items: Vec<T>, workers: usize, f: F)
+fn map_bounded<T, R, F>(items: Vec<T>, workers: usize, f: F) -> Vec<R>
 where
     T: Send,
-    F: Fn(T) + Sync,
+    R: Send,
+    F: Fn(T) -> R + Sync,
 {
-    let workers = workers.max(1).min(items.len().max(1));
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let worker_count = workers.max(1).min(items.len());
     let queue = Mutex::new(VecDeque::from(items));
+    let (tx, rx) = mpsc::channel();
+
     thread::scope(|s| {
-        for _ in 0..workers {
-            s.spawn(|| loop {
-                let item = queue.lock().expect("queue lock").pop_front();
-                match item {
-                    Some(v) => f(v),
-                    None => break,
-                }
+        for _ in 0..worker_count {
+            let tx = tx.clone();
+            let queue = &queue;
+            let f = &f;
+            s.spawn(move || loop {
+                let Some(item) = lock_queue(queue).pop_front() else {
+                    break;
+                };
+                let _ = tx.send(f(item));
             });
         }
     });
-}
+    drop(tx);
 
-// ---------------------------------------------------------------------------
-// Paths & atomic persistence (prevents torn reads by Quickshell)
-// ---------------------------------------------------------------------------
+    rx.into_iter().collect()
+}
 
 fn home_dir() -> PathBuf {
     env::var_os("HOME")
@@ -163,24 +168,75 @@ fn atomic_write_bytes(path: &Path, bytes: &[u8], mode: Option<u32>) -> Result<()
 }
 
 fn atomic_write_json<T: Serialize>(path: &Path, data: &T, mode: Option<u32>) -> Result<()> {
-    let bytes = serde_json::to_vec(data)?;
-    atomic_write_bytes(path, &bytes, mode)
+    atomic_write_bytes(path, &serde_json::to_vec(data)?, mode)
 }
 
 fn read_cache<T: DeserializeOwned>(name: &str) -> Option<T> {
-    let path = cache_dir().join(format!("{name}.json"));
-    let data = fs::read(path).ok()?;
+    let data = fs::read(cache_dir().join(format!("{name}.json"))).ok()?;
     serde_json::from_slice(&data).ok()
 }
 
 fn write_cache<T: Serialize>(name: &str, data: &T) -> Result<()> {
-    let path = cache_dir().join(format!("{name}.json"));
-    atomic_write_json(&path, data, None)
+    atomic_write_json(&cache_dir().join(format!("{name}.json")), data, None)
 }
 
-// ---------------------------------------------------------------------------
-// Typed upstream API schemas (null-safe defaults, compile-time checks)
-// ---------------------------------------------------------------------------
+struct EchoGuard;
+
+impl EchoGuard {
+    fn disable() -> Self {
+        let _ = ProcCommand::new("stty").arg("-echo").status();
+        Self
+    }
+}
+
+impl Drop for EchoGuard {
+    fn drop(&mut self) {
+        let _ = ProcCommand::new("stty").arg("echo").status();
+    }
+}
+
+fn prompt_line(label: &str, secret: bool) -> Result<String> {
+    let mut stderr = io::stderr();
+    write!(stderr, "{label}")?;
+    stderr.flush()?;
+
+    let mut input = String::new();
+    {
+        let _guard = secret.then(EchoGuard::disable);
+        io::stdin().read_line(&mut input)?;
+    }
+    if secret {
+        writeln!(stderr)?;
+    }
+    Ok(input.trim().to_string())
+}
+
+fn prompt_credentials() -> Result<(String, String)> {
+    if !io::stdin().is_terminal() {
+        return Err(AppError::msg(
+            "Not logged in. Set LMS_ID and LMS_KEY, or run `nvu-scraper login` in a terminal.",
+        ));
+    }
+
+    eprintln!("Sign in to Nile Valley University LMS");
+    let student_id = prompt_line("Student ID: ", false)?;
+    let password = prompt_line("Password: ", true)?;
+    if student_id.is_empty() || password.is_empty() {
+        return Err(AppError::msg("Student ID and password cannot be empty."));
+    }
+    Ok((student_id, password))
+}
+
+fn resolve_credentials(force_prompt: bool) -> Result<(String, String)> {
+    if !force_prompt {
+        let id = env::var("LMS_ID").unwrap_or_default();
+        let key = env::var("LMS_KEY").unwrap_or_default();
+        if !id.is_empty() && !key.is_empty() {
+            return Ok((id, key));
+        }
+    }
+    prompt_credentials()
+}
 
 #[derive(Deserialize)]
 struct RawMaterial {
@@ -312,10 +368,6 @@ struct RawOption {
     grade_percentage: Option<f64>,
 }
 
-// ---------------------------------------------------------------------------
-// Output schemas (matches LMSSchema.qml & existing JSON contract)
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Material {
     file_id: serde_json::Value,
@@ -368,15 +420,6 @@ struct Question {
     #[serde(skip_serializing_if = "Option::is_none")]
     options: Option<Vec<QuestionOption>>,
 }
-
-type MaterialsMap = BTreeMap<String, Vec<Material>>;
-type ScheduleMap = BTreeMap<String, Vec<ScheduleEntry>>;
-type GradesMap = BTreeMap<String, Vec<GradeEntry>>;
-type QuestionsMap = BTreeMap<String, Vec<Question>>;
-
-// ---------------------------------------------------------------------------
-// Extended read-only schemas (live-verified against lms.nv.edu.eg)
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StudentProfile {
@@ -518,6 +561,11 @@ struct AnnouncementsSummary {
     is_skip: bool,
 }
 
+type MaterialsMap = BTreeMap<String, Vec<Material>>;
+type ScheduleMap = BTreeMap<String, Vec<ScheduleEntry>>;
+type GradesMap = BTreeMap<String, Vec<GradeEntry>>;
+type QuestionsMap = BTreeMap<String, Vec<Question>>;
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct LmsData {
     #[serde(default)]
@@ -529,10 +577,6 @@ struct LmsData {
     #[serde(default)]
     questions: QuestionsMap,
 }
-
-// ---------------------------------------------------------------------------
-// Cookie handling (single store, compatible with ~/.lms_cookies.json, 0600)
-// ---------------------------------------------------------------------------
 
 #[derive(Default, Clone)]
 struct CookieJar {
@@ -552,15 +596,16 @@ impl CookieJar {
 
     fn ingest(&mut self, headers: &HeaderMap) {
         for val in headers.get_all("set-cookie") {
-            if let Ok(s) = val.to_str() {
-                if let Some(pair) = s.split(';').next() {
-                    if let Some((k, v)) = pair.split_once('=') {
-                        let k = k.trim();
-                        if !k.is_empty() {
-                            self.map.insert(k.to_string(), v.trim().to_string());
-                        }
-                    }
-                }
+            let Ok(s) = val.to_str() else { continue };
+            let Some(pair) = s.split(';').next() else {
+                continue;
+            };
+            let Some((k, v)) = pair.split_once('=') else {
+                continue;
+            };
+            let k = k.trim();
+            if !k.is_empty() {
+                self.map.insert(k.to_string(), v.trim().to_string());
             }
         }
     }
@@ -578,10 +623,6 @@ impl CookieJar {
         )
     }
 }
-
-// ---------------------------------------------------------------------------
-// HTML hidden input parser (replaces Python HTMLParser subclass)
-// ---------------------------------------------------------------------------
 
 fn unescape_html(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -620,26 +661,36 @@ fn unescape_html(s: &str) -> String {
     out
 }
 
+fn compiled_regex<'a>(cell: &'a OnceLock<Regex>, pattern: &str) -> Option<&'a Regex> {
+    if let Some(re) = cell.get() {
+        return Some(re);
+    }
+    let re = Regex::new(pattern).ok()?;
+    let _ = cell.set(re);
+    cell.get()
+}
+
 fn parse_hidden_inputs(html: &str) -> HashMap<String, String> {
     static INPUT_RE: OnceLock<Regex> = OnceLock::new();
     static ATTR_RE: OnceLock<Regex> = OnceLock::new();
 
-    let input_re = INPUT_RE.get_or_init(|| Regex::new(r"(?is)<input\b([^>]*)>").unwrap());
-    let attr_re = ATTR_RE.get_or_init(|| {
-        Regex::new(
+    let (Some(input_re), Some(attr_re)) = (
+        compiled_regex(&INPUT_RE, r"(?is)<input\b([^>]*)>"),
+        compiled_regex(
+            &ATTR_RE,
             r#"(?is)([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"#,
-        )
-        .unwrap()
-    });
+        ),
+    ) else {
+        return HashMap::new();
+    };
 
     let mut hidden = HashMap::new();
     for cap in input_re.captures_iter(html) {
-        let attrs_str = &cap[1];
         let mut is_hidden = false;
         let mut name = None;
         let mut value = String::new();
 
-        for ac in attr_re.captures_iter(attrs_str) {
+        for ac in attr_re.captures_iter(&cap[1]) {
             let key = ac[1].to_ascii_lowercase();
             let raw_val = ac
                 .get(2)
@@ -664,14 +715,12 @@ fn parse_hidden_inputs(html: &str) -> HashMap<String, String> {
     hidden
 }
 
-// ---------------------------------------------------------------------------
-// Filename / URL / streaming download helpers
-// ---------------------------------------------------------------------------
-
 fn safe_name(s: &str) -> String {
     static BAD_RE: OnceLock<Regex> = OnceLock::new();
-    let re = BAD_RE.get_or_init(|| Regex::new(r#"[\\/:*?"<>|\x00-\x1f]+"#).unwrap());
-    let cleaned = re.replace_all(s, "_");
+    let cleaned = match compiled_regex(&BAD_RE, r#"[\\/:*?"<>|\x00-\x1f]+"#) {
+        Some(re) => re.replace_all(s, "_").into_owned(),
+        None => s.to_string(),
+    };
     let trimmed = cleaned.trim().trim_matches('.');
     if trimmed.is_empty() {
         "file".to_string()
@@ -739,24 +788,17 @@ fn target_name(m: &Material) -> String {
 
 fn dedupe_materials(files: &[Material]) -> Vec<&Material> {
     let mut seen = HashSet::new();
-    let mut unique = Vec::new();
-    for f in files {
-        let key = target_name(f).to_lowercase();
-        if seen.insert(key) {
-            unique.push(f);
-        }
-    }
-    unique
+    files
+        .iter()
+        .filter(|f| seen.insert(target_name(f).to_lowercase()))
+        .collect()
 }
 
 fn file_bucket(m: &Material) -> &'static str {
     static LAB_RE: OnceLock<Regex> = OnceLock::new();
-    let re = LAB_RE.get_or_init(|| Regex::new(r"(?:^|[^a-z])labs?(?:[^a-z]|$)").unwrap());
-    if re.is_match(&m.file_name.to_lowercase()) {
-        "labs"
-    } else {
-        "lectures"
-    }
+    let is_lab = compiled_regex(&LAB_RE, r"(?:^|[^a-z])labs?(?:[^a-z]|$)")
+        .is_some_and(|re| re.is_match(&m.file_name.to_lowercase()));
+    if is_lab { "labs" } else { "lectures" }
 }
 
 fn filename_from_headers(headers: &HeaderMap, url: &str) -> String {
@@ -768,22 +810,19 @@ fn filename_from_headers(headers: &HeaderMap, url: &str) -> String {
         .get("content-disposition")
         .and_then(|v| v.to_str().ok())
     {
-        let cd_re = CD_RE.get_or_init(|| {
-            Regex::new(r#"filename\*?=(?:UTF-8'')?["']?([^"';\n]+)"#).unwrap()
-        });
-        if let Some(cap) = cd_re.captures(cd) {
+        if let Some(cap) = compiled_regex(&CD_RE, r#"filename\*?=(?:UTF-8'')?["']?([^"';\n]+)"#)
+            .and_then(|re| re.captures(cd))
+        {
             return safe_name(&percent_decode(&cap[1]));
         }
     }
 
-    let fid_re = FID_RE.get_or_init(|| Regex::new(r"FileId=(\d+)").unwrap());
-    let mut fname = fid_re
-        .captures(url)
+    let mut fname = compiled_regex(&FID_RE, r"FileId=(\d+)")
+        .and_then(|re| re.captures(url))
         .map(|c| format!("file_{}", &c[1]))
         .unwrap_or_else(|| "downloaded_file".to_string());
 
-    let ext_re = EXT_RE.get_or_init(|| Regex::new(r"\.(\w+)$").unwrap());
-    if let Some(cap) = ext_re.captures(url) {
+    if let Some(cap) = compiled_regex(&EXT_RE, r"\.(\w+)$").and_then(|re| re.captures(url)) {
         fname.push('.');
         fname.push_str(&cap[1]);
     }
@@ -798,8 +837,6 @@ fn full_url(url: &str) -> String {
     }
 }
 
-/// Single streaming download path used by both `--url` and `--all`.
-/// Never buffers the whole file in RAM and removes `.part` on any error.
 fn stream_body_to_file(body: &mut Body, url: &str, path: &Path) -> Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -855,10 +892,6 @@ fn stream_body_to_file(body: &mut Body, url: &str, path: &Path) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// LMS Client (single pooled ureq::Agent — replaces requests + httpx)
-// ---------------------------------------------------------------------------
-
 struct Lms {
     agent: Agent,
     cookie_header: Option<String>,
@@ -898,7 +931,11 @@ impl Lms {
         Ok(data)
     }
 
-    fn post_json<T: DeserializeOwned>(&self, url: &str, body: Option<&serde_json::Value>) -> Result<T> {
+    fn post_json<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<T> {
         let mut req = self.agent.post(url);
         if let Some(ch) = &self.cookie_header {
             req = req.header("Cookie", ch.as_str());
@@ -929,14 +966,12 @@ impl Lms {
         }
     }
 
-    fn login_requests(student_id: &str, password: &str) -> Result<CookieJar> {
+    fn login_with_credentials(student_id: &str, password: &str) -> Result<CookieJar> {
         if student_id.is_empty() || password.is_empty() {
-            return Err(AppError::msg(
-                "LMS_ID and LMS_KEY environment variables are required to log in.",
-            ));
+            return Err(AppError::msg("Student ID and password are required."));
         }
 
-        // Disable auto-redirect so we capture Set-Cookie headers on every hop.
+        // Disable auto-redirect to capture Set-Cookie headers on every hop.
         let agent = Agent::config_builder()
             .user_agent(UA)
             .timeout_global(Some(Duration::from_secs(30)))
@@ -951,7 +986,7 @@ impl Lms {
         jar.ingest(r.headers());
         let html = r.body_mut().read_to_string()?;
 
-        let mut form: HashMap<String, String> = parse_hidden_inputs(&html);
+        let mut form = parse_hidden_inputs(&html);
         form.insert("txtname".into(), student_id.into());
         form.insert("txtPass".into(), password.into());
         form.insert("Button1".into(), "Login".into());
@@ -995,11 +1030,17 @@ impl Lms {
             jar.ingest(resp.headers());
         }
 
+        if !Self::test_session(&jar) {
+            return Err(AppError::msg(
+                "Login failed. Please check your Student ID and password.",
+            ));
+        }
+
         jar.save(&cookie_file())?;
         Ok(jar)
     }
 
-    fn connect(student_id: &str, password: &str) -> Result<Self> {
+    fn connect() -> Result<Self> {
         let agent = Self::build_agent(120, MAX_REDIRECTS as u32);
         if let Some(jar) = CookieJar::load(&cookie_file()) {
             if Self::test_session(&jar) {
@@ -1010,8 +1051,9 @@ impl Lms {
             }
         }
 
+        let (student_id, password) = resolve_credentials(false)?;
         eprintln!("Logging in...");
-        let jar = Self::login_requests(student_id, password)?;
+        let jar = Self::login_with_credentials(&student_id, &password)?;
         Ok(Self {
             agent,
             cookie_header: jar.header_string(),
@@ -1072,7 +1114,7 @@ impl Lms {
         let items: Vec<RawMaterial> =
             self.get_json(&format!("{BASE}/ELearning/GetStudentElearningCourses"))?;
 
-        let mut result: MaterialsMap = BTreeMap::new();
+        let mut result = MaterialsMap::new();
         for item in items {
             let Some(file_id) = item.file_id.filter(|v| {
                 !v.is_null() && v != &serde_json::json!(0) && v != &serde_json::json!("")
@@ -1086,11 +1128,10 @@ impl Lms {
                 .trim_start_matches('.')
                 .to_string();
             let is_file = item.kind == Some(0);
-            let external_url = if !is_file {
-                item.full_path.filter(|p| p.starts_with("http"))
-            } else {
-                None
-            };
+            let external_url = (!is_file)
+                .then_some(item.full_path)
+                .flatten()
+                .filter(|p| p.starts_with("http"));
             let size = item
                 .file_size
                 .as_ref()
@@ -1121,7 +1162,7 @@ impl Lms {
             }
         }
 
-        let (items_res, intervals_res) = thread::scope(|s| {
+        let (items, intervals) = thread::scope(|s| -> Result<_> {
             let h1 = s.spawn(|| {
                 self.post_json::<Vec<RawScheduleItem>>(
                     &format!("{BASE}/StudentSchedual/Report_StudentTable"),
@@ -1134,14 +1175,18 @@ impl Lms {
                     None,
                 )
             });
-            (h1.join().expect("thread"), h2.join().expect("thread"))
-        });
+            let items = h1
+                .join()
+                .map_err(|_| AppError::msg("Schedule worker panicked"))??;
+            let intervals = h2
+                .join()
+                .map_err(|_| AppError::msg("Intervals worker panicked"))??;
+            Ok((items, intervals))
+        })?;
 
-        let items = items_res?;
-        let intervals = intervals_res?;
         let iv: HashMap<i64, &RawInterval> =
             intervals.iter().map(|i| (i.interval_id, i)).collect();
-        let mut result: ScheduleMap = BTreeMap::new();
+        let mut result = ScheduleMap::new();
 
         for item in items {
             let day_name = match item.day_week {
@@ -1154,12 +1199,10 @@ impl Lms {
                 7 => "Sat",
                 _ => "Unknown",
             };
-            let start = iv.get(&item.interval_id);
             let end_id = item.interval_id + item.intervals_count.unwrap_or(1) - 1;
-            let end = iv.get(&end_id);
-
-            let fmt_iv = |o: Option<&&RawInterval>| {
-                o.map(|i| format!("{}-{}", i.time_from, i.time_to))
+            let fmt_iv = |id: i64| {
+                iv.get(&id)
+                    .map(|i| format!("{}-{}", i.time_from, i.time_to))
                     .unwrap_or_default()
             };
 
@@ -1171,8 +1214,8 @@ impl Lms {
                     group: item.group_name.unwrap_or_default(),
                     hall: item.class_room_name.unwrap_or_default(),
                     staff: item.staff.unwrap_or_default(),
-                    start_time: fmt_iv(start),
-                    end_time: fmt_iv(end),
+                    start_time: fmt_iv(item.interval_id),
+                    end_time: fmt_iv(end_id),
                 });
         }
 
@@ -1190,7 +1233,7 @@ impl Lms {
         let courses: Vec<RawGradeCourse> =
             self.post_json(&format!("{BASE}/GradeBook/StudentAssignmentsAndQuizes"), None)?;
 
-        let mut result: GradesMap = BTreeMap::new();
+        let mut result = GradesMap::new();
         for course in courses {
             let grades: Vec<GradeEntry> = course
                 .data
@@ -1225,38 +1268,35 @@ impl Lms {
         let courses: Vec<RawCourse> =
             self.post_json(&format!("{BASE}/Questions/GetStudentCourses4"), None)?;
 
-        let results: Mutex<Vec<Result<(String, Vec<Question>)>>> = Mutex::new(Vec::new());
-        run_bounded(courses, 8, |course| {
+        let fetched = map_bounded(courses, COURSE_CONCURRENCY, |course| {
             let name = format!("{} - {}", course.code, course.course_name);
             let body = serde_json::json!({ "CourseId": course.course_id });
-            let res = self
-                .post_json::<Item1Wrapper<RawQuestion>>(
-                    &format!("{BASE}/Questions/GetStduentQuestions"),
-                    Some(&body),
-                )
-                .map(|resp| {
-                    let questions = resp
-                        .item1
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|q| Question {
-                            question_id: q.question_id,
-                            question_name: q.question_name.unwrap_or_default(),
-                            question_type: q.question_type_name.unwrap_or_default(),
-                            question_text: q.question_text.unwrap_or_default(),
-                            topic: q.topic_name.unwrap_or_default(),
-                            chapter: q.chapter_name.unwrap_or_default(),
-                            default_mark: q.default_mark.unwrap_or_else(|| serde_json::json!(1)),
-                            options: None,
-                        })
-                        .collect();
-                    (name, questions)
-                });
-            results.lock().expect("results lock").push(res);
+            self.post_json::<Item1Wrapper<RawQuestion>>(
+                &format!("{BASE}/Questions/GetStduentQuestions"),
+                Some(&body),
+            )
+            .map(|resp| {
+                let questions = resp
+                    .item1
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|q| Question {
+                        question_id: q.question_id,
+                        question_name: q.question_name.unwrap_or_default(),
+                        question_type: q.question_type_name.unwrap_or_default(),
+                        question_text: q.question_text.unwrap_or_default(),
+                        topic: q.topic_name.unwrap_or_default(),
+                        chapter: q.chapter_name.unwrap_or_default(),
+                        default_mark: q.default_mark.unwrap_or_else(|| serde_json::json!(1)),
+                        options: None,
+                    })
+                    .collect::<Vec<_>>();
+                (name, questions)
+            })
         });
 
-        let mut result: QuestionsMap = BTreeMap::new();
-        for item in results.into_inner().expect("results lock") {
+        let mut result = QuestionsMap::new();
+        for item in fetched {
             let (name, questions) = item?;
             if !questions.is_empty() {
                 result.insert(name, questions);
@@ -1278,20 +1318,11 @@ impl Lms {
             .collect();
 
         let failed = AtomicUsize::new(0);
-        let out: Mutex<Vec<(String, usize, Vec<QuestionOption>, Option<serde_json::Value>)>> =
-            Mutex::new(Vec::with_capacity(keys.len()));
-
-        run_bounded(keys, ANSWER_CONCURRENCY, |(subj, idx, qid)| {
+        let results = map_bounded(keys, ANSWER_CONCURRENCY, |(subj, idx, qid)| {
             let url = format!("{BASE}/Questions/GetSharedQuestionData?QuestionId={qid}");
             match self.get_json::<Item1Wrapper<RawQuestionDetail>>(&url) {
                 Ok(wrapper) => {
-                    let dl = wrapper.item1.and_then(|mut v| {
-                        if v.is_empty() {
-                            None
-                        } else {
-                            Some(v.remove(0))
-                        }
-                    });
+                    let dl = wrapper.item1.and_then(|v| v.into_iter().next());
                     let (opts, dm) = match dl {
                         Some(d) => (
                             d.question_answer
@@ -1306,18 +1337,16 @@ impl Lms {
                         ),
                         None => (Vec::new(), None),
                     };
-                    out.lock().expect("out lock").push((subj, idx, opts, dm));
+                    (subj, idx, opts, dm)
                 }
                 Err(_) => {
                     failed.fetch_add(1, Ordering::Relaxed);
-                    out.lock()
-                        .expect("out lock")
-                        .push((subj, idx, Vec::new(), None));
+                    (subj, idx, Vec::new(), None)
                 }
             }
         });
 
-        for (subj, idx, opts, default_mark) in out.into_inner().expect("out lock") {
+        for (subj, idx, opts, default_mark) in results {
             if let Some(q) = data.get_mut(&subj).and_then(|v| v.get_mut(idx)) {
                 q.options = Some(opts);
                 if let Some(dm) = default_mark {
@@ -1349,7 +1378,7 @@ impl Lms {
 
     fn download_materials(&self, data: &MaterialsMap, outdir: &Path, workers: usize) {
         let root_dir = outdir.join("NV_Materials");
-        let mut todo: Vec<(String, PathBuf)> = Vec::new();
+        let mut todo = Vec::new();
 
         for (subject_name, files) in data {
             let subj_dir = root_dir.join(safe_name(subject_name));
@@ -1361,10 +1390,9 @@ impl Lms {
             for f in dedupe_materials(files) {
                 let name = target_name(f);
                 if !f.is_file {
-                    if let Some(ext_url) = &f.external_url {
-                        eprintln!("LINK {name} -> {ext_url}");
-                    } else {
-                        eprintln!("NOTE {name}");
+                    match &f.external_url {
+                        Some(ext_url) => eprintln!("LINK {name} -> {ext_url}"),
+                        None => eprintln!("NOTE {name}"),
                     }
                     continue;
                 }
@@ -1389,7 +1417,7 @@ impl Lms {
         }
 
         let done = AtomicUsize::new(0);
-        run_bounded(todo, workers, |(url, path)| {
+        map_bounded(todo, workers, |(url, path)| {
             let fname = path
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -1417,12 +1445,10 @@ impl Lms {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Strict CLI parsing (no silent fallthrough on typos)
-// ---------------------------------------------------------------------------
-
 enum Command {
     Help,
+    Login,
+    Logout,
     CacheClear,
     LmsData,
     Materials,
@@ -1450,6 +1476,10 @@ enum Command {
 
 fn print_usage() {
     eprintln!("Usage: nvu-scraper <command> [options]");
+    eprintln!();
+    eprintln!("Auth:");
+    eprintln!("  login           Sign in interactively with Student ID and password");
+    eprintln!("  logout          Remove saved session cookies");
     eprintln!();
     eprintln!("Commands:");
     eprintln!("  lms-data        Fetch core data (materials, schedule, grades, questions) -> lms_data.json");
@@ -1501,13 +1531,12 @@ fn parse_args(args: &[String]) -> Result<(Command, bool)> {
         || env::var("LMS_REFRESH").ok().as_deref() == Some("1");
 
     let cmd = match cmd_str {
-        "cache" => {
-            if rest.first().map(String::as_str) == Some("clear") {
-                Command::CacheClear
-            } else {
-                return Err(AppError::msg("Usage: nvu-scraper cache clear"));
-            }
-        }
+        "login" => Command::Login,
+        "logout" => Command::Logout,
+        "cache" => match rest.first().map(String::as_str) {
+            Some("clear") => Command::CacheClear,
+            _ => return Err(AppError::msg("Usage: nvu-scraper cache clear")),
+        },
         "lms-data" => Command::LmsData,
         "materials" => Command::Materials,
         "schedule" => Command::Schedule,
@@ -1525,13 +1554,12 @@ fn parse_args(args: &[String]) -> Result<(Command, bool)> {
         "exam-schedule" => Command::ExamSchedule,
         "answers" => {
             let mut sub = None;
-            let mut i = 0;
-            while i < rest.len() {
-                if rest[i] == "--sub" && i + 1 < rest.len() {
-                    sub = Some(rest[i + 1].clone());
-                    i += 2;
-                } else {
-                    i += 1;
+            let mut it = rest.iter();
+            while let Some(arg) = it.next() {
+                match arg.as_str() {
+                    "--sub" => sub = Some(it.next().ok_or_else(|| AppError::msg("Missing value for --sub"))?.clone()),
+                    "--refresh" => {}
+                    other => return Err(AppError::msg(format!("Unknown option: {other}"))),
                 }
             }
             Command::Answers { sub }
@@ -1539,40 +1567,34 @@ fn parse_args(args: &[String]) -> Result<(Command, bool)> {
         "download" => {
             let mut all = false;
             let mut url = None;
-            let mut outdir: Option<PathBuf> = None;
-            let mut positional: Option<PathBuf> = None;
+            let mut outdir = None;
+            let mut positional = None;
             let mut workers = DOWNLOAD_CONCURRENCY;
-            let mut i = 0;
-            while i < rest.len() {
-                match rest[i].as_str() {
-                    "--all" => {
-                        all = true;
-                        i += 1;
+            let mut it = rest.iter();
+            while let Some(arg) = it.next() {
+                match arg.as_str() {
+                    "--all" => all = true,
+                    "--dist" => {
+                        let v = it.next().ok_or_else(|| AppError::msg("Missing value for --dist"))?;
+                        outdir = Some(expand_tilde(v));
                     }
-                    "--dist" if i + 1 < rest.len() => {
-                        outdir = Some(expand_tilde(&rest[i + 1]));
-                        i += 2;
+                    "--url" => {
+                        let v = it.next().ok_or_else(|| AppError::msg("Missing value for --url"))?;
+                        url = Some(v.clone());
                     }
-                    "--url" if i + 1 < rest.len() => {
-                        url = Some(rest[i + 1].clone());
-                        i += 2;
-                    }
-                    "--workers" if i + 1 < rest.len() => {
-                        workers = rest[i + 1]
+                    "--workers" => {
+                        let v = it.next().ok_or_else(|| AppError::msg("Missing value for --workers"))?;
+                        workers = v
                             .parse::<usize>()
                             .map_err(|_| AppError::msg("Invalid --workers value"))?;
-                        i += 2;
                     }
-                    "--refresh" => i += 1,
+                    "--refresh" => {}
                     a if !a.starts_with('-') => {
                         if positional.is_none() {
                             positional = Some(expand_tilde(a));
                         }
-                        i += 1;
                     }
-                    other => {
-                        return Err(AppError::msg(format!("Unknown option: {other}")));
-                    }
+                    other => return Err(AppError::msg(format!("Unknown option: {other}"))),
                 }
             }
             let final_dir = outdir
@@ -1591,9 +1613,7 @@ fn parse_args(args: &[String]) -> Result<(Command, bool)> {
                 workers,
             }
         }
-        other => {
-            return Err(AppError::msg(format!("Unknown command: {other}")));
-        }
+        other => return Err(AppError::msg(format!("Unknown command: {other}"))),
     };
 
     Ok((cmd, refresh))
@@ -1615,6 +1635,21 @@ fn run() -> Result<()> {
             print_usage();
             return Ok(());
         }
+        Command::Login => {
+            let (id, key) = resolve_credentials(true)?;
+            eprintln!("Logging in...");
+            Lms::login_with_credentials(&id, &key)?;
+            eprintln!("Logged in successfully.");
+            return Ok(());
+        }
+        Command::Logout => {
+            let cf = cookie_file();
+            if cf.exists() {
+                fs::remove_file(&cf)?;
+            }
+            eprintln!("Logged out.");
+            return Ok(());
+        }
         Command::CacheClear => {
             let cd = cache_dir();
             if cd.exists() {
@@ -1630,33 +1665,33 @@ fn run() -> Result<()> {
         _ => {}
     }
 
-    let student_id = env::var("LMS_ID").unwrap_or_default();
-    let password = env::var("LMS_KEY").unwrap_or_default();
-    let lms = Lms::connect(&student_id, &password)?;
+    let lms = Lms::connect()?;
     eprintln!("OK");
 
     match cmd {
         Command::LmsData => {
-            // Fetch all four endpoints concurrently.
-            let (materials, schedule, grades, questions) = thread::scope(|s| {
+            let (materials, schedule, grades, questions) = thread::scope(|s| -> Result<_> {
                 let m = s.spawn(|| lms.get_materials(refresh));
                 let sc = s.spawn(|| lms.get_schedule(refresh));
                 let g = s.spawn(|| lms.get_grades(refresh));
                 let q = s.spawn(|| lms.get_question_bank(refresh));
-                (
-                    m.join().expect("thread"),
-                    sc.join().expect("thread"),
-                    g.join().expect("thread"),
-                    q.join().expect("thread"),
-                )
-            });
-            let data = LmsData {
-                materials: materials?,
-                schedule: schedule?,
-                grades: grades?,
-                questions: questions?,
-            };
-            atomic_write_json(&lms_data_file(), &data, None)?;
+                Ok((
+                    m.join().map_err(|_| AppError::msg("Materials worker panicked"))??,
+                    sc.join().map_err(|_| AppError::msg("Schedule worker panicked"))??,
+                    g.join().map_err(|_| AppError::msg("Grades worker panicked"))??,
+                    q.join().map_err(|_| AppError::msg("Questions worker panicked"))??,
+                ))
+            })?;
+            atomic_write_json(
+                &lms_data_file(),
+                &LmsData {
+                    materials,
+                    schedule,
+                    grades,
+                    questions,
+                },
+                None,
+            )?;
         }
         Command::Materials => {
             println!("{}", serde_json::to_string_pretty(&lms.get_materials(refresh)?)?);
@@ -1713,7 +1748,6 @@ fn run() -> Result<()> {
 
             lms.fetch_answers(&mut data);
 
-            // Merge atomically into existing lms_data.json without clobbering sibling fields.
             let df = lms_data_file();
             let mut existing: LmsData = fs::read(&df)
                 .ok()
@@ -1739,7 +1773,7 @@ fn run() -> Result<()> {
                 lms.download_url(&u, &outdir)?;
             }
         }
-        Command::Help | Command::CacheClear => unreachable!(),
+        Command::Help | Command::Login | Command::Logout | Command::CacheClear => unreachable!(),
     }
 
     Ok(())
@@ -1795,19 +1829,19 @@ mod tests {
 
     #[test]
     fn rejects_unknown_command() {
-        let args = vec!["gradse".to_string()];
-        assert!(parse_args(&args).is_err());
+        assert!(parse_args(&["gradse".to_string()]).is_err());
     }
 
     #[test]
     fn cookie_jar_roundtrip() {
         let mut jar = CookieJar::default();
         let mut headers = HeaderMap::new();
-        headers.append(
-            "set-cookie",
-            "ASP.NET_SessionId=xyz123; Path=/; HttpOnly".parse().unwrap(),
-        );
-        headers.append("set-cookie", "Auth=abc=def; SameSite=Lax".parse().unwrap());
+        if let Ok(v) = "ASP.NET_SessionId=xyz123; Path=/; HttpOnly".parse() {
+            headers.append("set-cookie", v);
+        }
+        if let Ok(v) = "Auth=abc=def; SameSite=Lax".parse() {
+            headers.append("set-cookie", v);
+        }
         jar.ingest(&headers);
         assert_eq!(
             jar.map.get("ASP.NET_SessionId").map(String::as_str),

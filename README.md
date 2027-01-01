@@ -32,6 +32,8 @@ cargo test
 ### Commands
 
 ```text
+nvu-scraper login                                 Sign in interactively (asks for Student ID & password, hidden echo)
+nvu-scraper logout                                Remove saved session cookies
 nvu-scraper lms-data [--refresh]                  Fetch core data concurrently -> lms_data.json
 nvu-scraper materials [--refresh]                 Print materials JSON
 nvu-scraper schedule [--refresh]                  Print schedule JSON
