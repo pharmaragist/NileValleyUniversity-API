@@ -478,16 +478,11 @@ fn read_http_request(stream: &mut std::net::TcpStream) -> Option<(String, String
 pub(crate) fn serve_http(addr: &str) -> Result<()> {
     let listener = std::net::TcpListener::bind(addr)?;
     let token = env::var("MCP_TOKEN").ok().filter(|s| !s.is_empty());
-    let mcp_path = env::var("MCP_PATH")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/mcp".to_string());
     let lms = connect_lms();
 
     eprintln!(
-        "nvu-lms Streamable HTTP MCP listening on http://{addr}{mcp_path} (auth: {}, lms: {})",
-        if token.is_some() { "Bearer MCP_TOKEN" } else if mcp_path != "/mcp" { "secret MCP_PATH" } else { "NONE" },
+        "nvu-lms Streamable HTTP MCP listening on http://{addr}/mcp (auth: {}, lms: {})",
+        if token.is_some() { "Bearer MCP_TOKEN" } else { "NONE" },
         if lms.is_some() { "ready" } else { "unauthenticated" }
     );
 
@@ -501,7 +496,7 @@ pub(crate) fn serve_http(addr: &str) -> Result<()> {
             let _ = write_http_response(&mut stream, "200 OK", "application/json", r#"{"ok":true}"#);
             continue;
         }
-        if path != mcp_path {
+        if path != "/mcp" {
             let _ = write_http_response(&mut stream, "404 Not Found", "application/json", r#"{"error":"Not found"}"#);
             continue;
         }
