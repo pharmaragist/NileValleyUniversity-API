@@ -96,12 +96,12 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/Profile/CheckIfUpdateAllowed`
 - [ ] `?` `/Profile/DowloadFile`
 - [x] `GET` `/Profile/GetStudentAcademicData`
-- [ ] `?` `/Profile/GetStudentData_StudentsAffairs`
+- [x] `GET` `/Profile/GetStudentData_StudentsAffairs`
 - [ ] `?` `/Profile/Gettime`
 - [ ] `POST` `/Profile/SetAnnouncmentsSeen`
 - [ ] `?` `/Profile/StartMergePhoto`
 - [ ] `?` `/Profile/StartuploadPhoto`
-- [ ] `?` `/Profile/StudentFiles`
+- [x] `GET` `/Profile/StudentFiles`
 - [ ] `POST` `/Profile/UpdateAnnounceStatus`
 - [ ] `?` `/Profile/UpdateStudentData_StudentsAffairs`
 - [ ] `POST` `/Profile/UpdateStudentPhoto_StudentsAffairs`
@@ -119,7 +119,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/Questions/QuestionContainer`
 - [ ] `?` `/CoursesSpecs/DownLoadCoursefFile`
 - [ ] `?` `/CoursesSpecs/DownLoadCvFile`
-- [ ] `?` `/CoursesSpecs/GetStudentQuality`
+- [x] `GET` `/CoursesSpecs/GetStudentQuality`
 
 ### Schedule, Exams & Attendance
 - [x] `POST` `/StudentSchedual/Report_StudentTable`
@@ -144,9 +144,9 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [x] `GET` `/Quizzes/GetStudentQuizzes`
 - [ ] `?` `/Quizzes/QuizAttempts`
 - [x] `GET` `/ExamQuiz/GetStudentExams`
-- [ ] `?` `/PlacementStudent/GetStudentPlacements`
+- [x] `GET` `/PlacementStudent/GetStudentPlacements`
 - [ ] `?` `/PlacementStudent/PlacementAttempts`
-- [ ] `GET` `/Discussion/GetCourseOfUser`
+- [x] `GET` `/Discussion/GetCourseOfUser`
 - [ ] `?` `/Sessions/SessionPage`
 
 ### Course Registration & History
@@ -174,8 +174,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/Registered/StartMergeWarning`
 - [ ] `?` `/Registered/StartUploadWarning`
 - [ ] `?` `/CourseHistory/GetProgramsubjects_forReg`
-- [ ] `?` `/CourseHistory/Report_StudentRegistrationHistory`
-- [ ] `?` `/Desires/GetStudentDesires`
+- [x] `GET` `/CourseHistory/Report_StudentRegistrationHistory`
+- [x] `GET` `/Desires/GetStudentDesires`
 - [ ] `POST` `/Desires/UpdateProgramDesires`
 
 ### Announcements, Events Calendar & Notifications
@@ -184,8 +184,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `POST` `/Announcement/DeleteEvent`
 - [ ] `POST` `/Announcement/GetAllEvents`
 - [x] `GET` `/Announcement/GetAnnouncement`
-- [ ] `?` `/Announcement/GetEventsTypes`
-- [ ] `?` `/Announcement/GetTodayEvents`
+- [x] `GET` `/Announcement/GetEventsTypes`
+- [x] `GET` `/Announcement/GetTodayEvents`
 - [ ] `POST` `/Announcement/UpdateAnnounceStatus`
 - [ ] `POST` `/Announcement/UpdateEventDate`
 - [ ] `POST` `/Announcement/UpdateSkipStatus`
@@ -201,12 +201,12 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/Messages/Download`
 - [ ] `POST` `/Messages/GetChatBetweenTwoUsers`
 - [ ] `?` `/Messages/GetStudentLatestMessages`
-- [ ] `POST` `/Messages/GetStudentOnlineMess`
+- [x] `POST` `/Messages/GetStudentOnlineMess`
 - [ ] `?` `/Messages/StartMerge`
 - [ ] `?` `/Messages/StartUpload`
 - [ ] `?` `/QriibStudentMeeting/GetMeetingObj`
 - [ ] `?` `/QriibStudentMeeting/GetMeetingOpenedNow`
-- [ ] `GET` `/QriibStudentMeeting/GetStudentMeeting`
+- [x] `GET` `/QriibStudentMeeting/GetStudentMeeting`
 - [ ] `POST` `/QriibStudentMeeting/JoinMeeting`
 - [ ] `?` `/QriibStudentMeeting/JoinMeetingVlc`
 - [ ] `?` `/QriibStudentMeeting/LeaveMeetingVlc`
@@ -218,8 +218,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/Financial/Dowload`
 - [ ] `?` `/Financial/RepoData_GetStudentHoursRequests`
 - [ ] `?` `/Financial/Report_StudentStatmentNew`
-- [ ] `?` `/Financial/StudentStatmentNew`
-- [ ] `?` `/StudentBalanceRequest/BankTypes`
+- [x] `GET` `/Financial/StudentStatmentNew`
+- [x] `GET` `/StudentBalanceRequest/BankTypes`
 - [ ] `?` `/StudentBalanceRequest/CheckValidation`
 - [ ] `?` `/StudentBalanceRequest/CheckValidationFawry`
 - [ ] `?` `/StudentBalanceRequest/Download`
@@ -240,13 +240,13 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `POST` `/StudentFinancial/LoadStudentGraduation`
 - [ ] `?` `/StudentFinancial/PermissionPaymentObj`
 - [ ] `?` `/StudentFinancial/StudentGraduationArchieve`
-- [ ] `?` `/StudentFinancial/StudentPermissionsArchieve`
+- [x] `GET` `/StudentFinancial/StudentPermissionsArchieve`
 - [ ] `?` `/StudentFinancial/UpdatePaymentGraduationPermission`
 - [ ] `?` `/StudentFinancial/UpdatePaymentPermission`
 
 ### Documents, Events, Military, Questionnaires, Support & Videos
-- [ ] `?` `/Documents/DocumentRequestList`
-- [ ] `?` `/Documents/DocumentServicesList`
+- [x] `GET` `/Documents/DocumentRequestList`
+- [x] `GET` `/Documents/DocumentServicesList`
 - [ ] `?` `/Documents/RequestDetails`
 - [ ] `?` `/Documents/RequestDocument`
 - [ ] `?` `/Documents/RequestDocumentUpdate`
@@ -258,20 +258,20 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `?` `/MilitaryServices/DeleteStudentBySelf`
 - [ ] `POST` `/MilitaryServices/GetUniformSize`
 - [ ] `?` `/MilitaryServices/RegisterStudentBySelf`
-- [ ] `GET` `/MilitaryServices/StudentMilitaryServiceList`
+- [x] `GET` `/MilitaryServices/StudentMilitaryServiceList`
 - [ ] `POST` `/Questionnaire/CheckIfQuestionnaireIsFinish`
 - [ ] `POST` `/Questionnaire/GetCourseQustions`
-- [ ] `?` `/Questionnaire/GetQuestionnaireSubjects`
+- [x] `GET` `/Questionnaire/GetQuestionnaireSubjects`
 - [ ] `?` `/Questionnaire/Questionnaire`
 - [ ] `POST` `/Questionnaire/SubmitQuestionnaireAnswers`
-- [ ] `?` `/StudentQuestionnaire/StudentQuestionnaireList`
+- [x] `GET` `/StudentQuestionnaire/StudentQuestionnaireList`
 - [ ] `?` `/StudentQuestionnaire/StudentQuestionnaireQuestions`
 - [ ] `POST` `/StudentQuestionnaire/SubmitQuestionnaireAnswers`
 - [ ] `?` `/Support/AddSupportTicket`
 - [ ] `?` `/Support/Addcomment`
 - [ ] `?` `/Support/DeletSupportTicket`
 - [ ] `?` `/Support/Deletecomment`
-- [ ] `?` `/Support/GetSupportTickets`
+- [x] `GET` `/Support/GetSupportTickets`
 - [ ] `?` `/Support/Replycomment`
 - [ ] `?` `/Support/StartMerge`
 - [ ] `?` `/Support/StartUpload`
@@ -280,7 +280,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] `POST` `/Videos/AddVideoComment`
 - [ ] `POST` `/Videos/AddVideoCommentReply`
 - [ ] `POST` `/Videos/DeleteVideoComment`
-- [ ] `?` `/Videos/GetStaffVideos`
+- [x] `GET` `/Videos/GetStaffVideos`
 - [ ] `POST` `/Videos/GetVideoData`
 - [ ] `POST` `/Videos/GetVideoLikes`
 - [ ] `POST` `/Videos/UnlikeVideo`

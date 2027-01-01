@@ -1060,6 +1060,21 @@ impl Lms {
         })
     }
 
+    fn fetch_spec(&self, spec: &EndpointSpec, refresh: bool) -> Result<serde_json::Value> {
+        if !refresh {
+            if let Some(cached) = read_cache(spec.cache_key) {
+                return Ok(cached);
+            }
+        }
+        let url = format!("{BASE}{}", spec.path);
+        let data: serde_json::Value = match spec.method {
+            HttpMethod::Get => self.get_json(&url)?,
+            HttpMethod::PostEmpty => self.post_json(&url, None)?,
+        };
+        write_cache(spec.cache_key, &data)?;
+        Ok(data)
+    }
+
     fn get_profile(&self, refresh: bool) -> Result<Vec<StudentProfile>> {
         self.get_cached("profile", "/Profile/GetStudentAcademicData", refresh)
     }
@@ -1076,32 +1091,8 @@ impl Lms {
         self.get_cached("warnings", "/SemesterWorks/Report_StudentWarnings", refresh)
     }
 
-    fn get_assignments(&self, refresh: bool) -> Result<Vec<serde_json::Value>> {
-        self.get_cached("assignments", "/Assignment/GetStudentAssignments", refresh)
-    }
-
-    fn get_quizzes(&self, refresh: bool) -> Result<Vec<QuizOrExam>> {
-        self.get_cached("quizzes", "/Quizzes/GetStudentQuizzes", refresh)
-    }
-
-    fn get_exams(&self, refresh: bool) -> Result<Vec<QuizOrExam>> {
-        self.get_cached("exams", "/ExamQuiz/GetStudentExams", refresh)
-    }
-
     fn get_announcements(&self, refresh: bool) -> Result<AnnouncementsSummary> {
         self.get_cached("announcements", "/Announcement/GetAnnouncement", refresh)
-    }
-
-    fn get_results(&self, refresh: bool) -> Result<Vec<serde_json::Value>> {
-        self.get_cached("results", "/FinalResult/StudentResult", refresh)
-    }
-
-    fn get_exam_schedule(&self, refresh: bool) -> Result<Vec<serde_json::Value>> {
-        self.get_cached(
-            "exam_schedule",
-            "/StudentExamSchedual/RepoData_StudentExamSchedule",
-            refresh,
-        )
     }
 
     fn get_materials(&self, refresh: bool) -> Result<MaterialsMap> {
@@ -1445,6 +1436,194 @@ impl Lms {
     }
 }
 
+enum HttpMethod {
+    Get,
+    PostEmpty,
+}
+
+struct EndpointSpec {
+    cmd: &'static str,
+    cache_key: &'static str,
+    path: &'static str,
+    method: HttpMethod,
+    description: &'static str,
+}
+
+const ENDPOINTS: &[EndpointSpec] = &[
+    EndpointSpec {
+        cmd: "assignments",
+        cache_key: "assignments",
+        path: "/Assignment/GetStudentAssignments",
+        method: HttpMethod::Get,
+        description: "Print student assignments JSON",
+    },
+    EndpointSpec {
+        cmd: "results",
+        cache_key: "results",
+        path: "/FinalResult/StudentResult",
+        method: HttpMethod::Get,
+        description: "Print final results JSON",
+    },
+    EndpointSpec {
+        cmd: "exam-schedule",
+        cache_key: "exam_schedule",
+        path: "/StudentExamSchedual/RepoData_StudentExamSchedule",
+        method: HttpMethod::Get,
+        description: "Print exam schedule JSON",
+    },
+    EndpointSpec {
+        cmd: "course-history",
+        cache_key: "course_history",
+        path: "/CourseHistory/Report_StudentRegistrationHistory",
+        method: HttpMethod::Get,
+        description: "Print full registration & GPA history JSON",
+    },
+    EndpointSpec {
+        cmd: "course-specs",
+        cache_key: "course_specs",
+        path: "/CoursesSpecs/GetStudentQuality",
+        method: HttpMethod::Get,
+        description: "Print course specifications JSON",
+    },
+    EndpointSpec {
+        cmd: "meetings",
+        cache_key: "meetings",
+        path: "/QriibStudentMeeting/GetStudentMeeting",
+        method: HttpMethod::Get,
+        description: "Print online course meetings JSON",
+    },
+    EndpointSpec {
+        cmd: "discussions",
+        cache_key: "discussions",
+        path: "/Discussion/GetCourseOfUser",
+        method: HttpMethod::Get,
+        description: "Print course discussions JSON",
+    },
+    EndpointSpec {
+        cmd: "financial",
+        cache_key: "financial",
+        path: "/Financial/StudentStatmentNew",
+        method: HttpMethod::Get,
+        description: "Print student financial statement JSON",
+    },
+    EndpointSpec {
+        cmd: "payments",
+        cache_key: "payments",
+        path: "/StudentFinancial/StudentPermissionsArchieve",
+        method: HttpMethod::Get,
+        description: "Print payment permissions archive JSON",
+    },
+    EndpointSpec {
+        cmd: "bank-types",
+        cache_key: "bank_types",
+        path: "/StudentBalanceRequest/BankTypes",
+        method: HttpMethod::Get,
+        description: "Print supported payment bank types JSON",
+    },
+    EndpointSpec {
+        cmd: "documents",
+        cache_key: "documents",
+        path: "/Documents/DocumentRequestList",
+        method: HttpMethod::Get,
+        description: "Print document requests archive JSON",
+    },
+    EndpointSpec {
+        cmd: "document-services",
+        cache_key: "document_services",
+        path: "/Documents/DocumentServicesList",
+        method: HttpMethod::Get,
+        description: "Print available document services JSON",
+    },
+    EndpointSpec {
+        cmd: "surveys",
+        cache_key: "surveys",
+        path: "/StudentQuestionnaire/StudentQuestionnaireList",
+        method: HttpMethod::Get,
+        description: "Print student surveys JSON",
+    },
+    EndpointSpec {
+        cmd: "questionnaires",
+        cache_key: "questionnaires",
+        path: "/Questionnaire/GetQuestionnaireSubjects",
+        method: HttpMethod::Get,
+        description: "Print course questionnaire subjects JSON",
+    },
+    EndpointSpec {
+        cmd: "military",
+        cache_key: "military",
+        path: "/MilitaryServices/StudentMilitaryServiceList",
+        method: HttpMethod::Get,
+        description: "Print military service courses & uniform sizes JSON",
+    },
+    EndpointSpec {
+        cmd: "support",
+        cache_key: "support",
+        path: "/Support/GetSupportTickets",
+        method: HttpMethod::Get,
+        description: "Print support tickets JSON",
+    },
+    EndpointSpec {
+        cmd: "videos",
+        cache_key: "videos",
+        path: "/Videos/GetStaffVideos",
+        method: HttpMethod::Get,
+        description: "Print staff tutorial videos JSON",
+    },
+    EndpointSpec {
+        cmd: "placements",
+        cache_key: "placements",
+        path: "/PlacementStudent/GetStudentPlacements",
+        method: HttpMethod::Get,
+        description: "Print placement tests JSON",
+    },
+    EndpointSpec {
+        cmd: "desires",
+        cache_key: "desires",
+        path: "/Desires/GetStudentDesires",
+        method: HttpMethod::Get,
+        description: "Print department desires JSON",
+    },
+    EndpointSpec {
+        cmd: "events-today",
+        cache_key: "events_today",
+        path: "/Announcement/GetTodayEvents",
+        method: HttpMethod::Get,
+        description: "Print today's calendar events JSON",
+    },
+    EndpointSpec {
+        cmd: "event-types",
+        cache_key: "event_types",
+        path: "/Announcement/GetEventsTypes",
+        method: HttpMethod::Get,
+        description: "Print calendar event types JSON",
+    },
+    EndpointSpec {
+        cmd: "student-files",
+        cache_key: "student_files",
+        path: "/Profile/StudentFiles",
+        method: HttpMethod::Get,
+        description: "Print uploaded student files JSON",
+    },
+    EndpointSpec {
+        cmd: "student-data",
+        cache_key: "student_data",
+        path: "/Profile/GetStudentData_StudentsAffairs",
+        method: HttpMethod::Get,
+        description: "Print student affairs contact data JSON",
+    },
+    EndpointSpec {
+        cmd: "messages-online",
+        cache_key: "messages_online",
+        path: "/Messages/GetStudentOnlineMess",
+        method: HttpMethod::PostEmpty,
+        description: "Print online messaging contacts JSON",
+    },
+];
+
+fn find_endpoint(cmd: &str) -> Option<&'static EndpointSpec> {
+    ENDPOINTS.iter().find(|e| e.cmd == cmd)
+}
+
 enum Command {
     Help,
     Login,
@@ -1460,12 +1639,10 @@ enum Command {
     Gpa,
     Absence,
     Warnings,
-    Assignments,
     Quizzes,
     Exams,
     Announcements,
-    Results,
-    ExamSchedule,
+    Endpoint(&'static EndpointSpec),
     Download {
         all: bool,
         url: Option<String>,
@@ -1481,7 +1658,7 @@ fn print_usage() {
     eprintln!("  login           Sign in interactively with Student ID and password");
     eprintln!("  logout          Remove saved session cookies");
     eprintln!();
-    eprintln!("Commands:");
+    eprintln!("Core commands:");
     eprintln!("  lms-data        Fetch core data (materials, schedule, grades, questions) -> lms_data.json");
     eprintln!("  materials       Print materials JSON");
     eprintln!("  schedule        Print schedule JSON");
@@ -1492,14 +1669,16 @@ fn print_usage() {
     eprintln!("  gpa             Print semester/cumulative GPA progress JSON");
     eprintln!("  absence         Print lecture absence records JSON");
     eprintln!("  warnings        Print absence warnings JSON");
-    eprintln!("  assignments     Print student assignments JSON");
     eprintln!("  quizzes         Print student quizzes JSON");
     eprintln!("  exams           Print student exams JSON");
     eprintln!("  announcements   Print announcements & unread counts JSON");
-    eprintln!("  results         Print final results JSON");
-    eprintln!("  exam-schedule   Print exam schedule JSON");
     eprintln!("  cache clear     Clear cached data");
     eprintln!("  download [dir]  Download materials to directory");
+    eprintln!();
+    eprintln!("More endpoints:");
+    for ep in ENDPOINTS {
+        eprintln!("  {:<17} {}", ep.cmd, ep.description);
+    }
     eprintln!();
     eprintln!("Options:");
     eprintln!("  --refresh       Force refresh from server");
@@ -1546,12 +1725,13 @@ fn parse_args(args: &[String]) -> Result<(Command, bool)> {
         "gpa" => Command::Gpa,
         "absence" => Command::Absence,
         "warnings" => Command::Warnings,
-        "assignments" => Command::Assignments,
         "quizzes" => Command::Quizzes,
         "exams" => Command::Exams,
         "announcements" => Command::Announcements,
-        "results" => Command::Results,
-        "exam-schedule" => Command::ExamSchedule,
+        other if find_endpoint(other).is_some() => match find_endpoint(other) {
+            Some(spec) => Command::Endpoint(spec),
+            None => return Err(AppError::msg(format!("Unknown command: {other}"))),
+        },
         "answers" => {
             let mut sub = None;
             let mut it = rest.iter();
@@ -1717,23 +1897,27 @@ fn run() -> Result<()> {
         Command::Warnings => {
             println!("{}", serde_json::to_string_pretty(&lms.get_warnings(refresh)?)?);
         }
-        Command::Assignments => {
-            println!("{}", serde_json::to_string_pretty(&lms.get_assignments(refresh)?)?);
-        }
         Command::Quizzes => {
-            println!("{}", serde_json::to_string_pretty(&lms.get_quizzes(refresh)?)?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &lms.get_cached::<Vec<QuizOrExam>>("quizzes", "/Quizzes/GetStudentQuizzes", refresh)?
+                )?
+            );
         }
         Command::Exams => {
-            println!("{}", serde_json::to_string_pretty(&lms.get_exams(refresh)?)?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &lms.get_cached::<Vec<QuizOrExam>>("exams", "/ExamQuiz/GetStudentExams", refresh)?
+                )?
+            );
         }
         Command::Announcements => {
             println!("{}", serde_json::to_string_pretty(&lms.get_announcements(refresh)?)?);
         }
-        Command::Results => {
-            println!("{}", serde_json::to_string_pretty(&lms.get_results(refresh)?)?);
-        }
-        Command::ExamSchedule => {
-            println!("{}", serde_json::to_string_pretty(&lms.get_exam_schedule(refresh)?)?);
+        Command::Endpoint(spec) => {
+            println!("{}", serde_json::to_string_pretty(&lms.fetch_spec(spec, refresh)?)?);
         }
         Command::Answers { sub } => {
             let mut data = lms.get_question_bank(refresh)?;
