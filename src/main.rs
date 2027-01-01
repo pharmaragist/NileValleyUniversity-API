@@ -80,6 +80,7 @@ enum Command {
     Login,
     Logout,
     Mcp,
+    McpHttp { addr: String },
     CacheClear,
     LmsData,
     Materials,
@@ -110,6 +111,7 @@ fn print_usage() {
     eprintln!("  login           Sign in interactively with Student ID and password");
     eprintln!("  logout          Remove saved session cookies");
     eprintln!("  mcp             Run stdio MCP server (42 tools, 10 resources, 3 prompts)");
+    eprintln!("  mcp-http [addr] Run stateless Streamable HTTP MCP server (default: 127.0.0.1:8080)");
     eprintln!();
     eprintln!("Core commands:");
     eprintln!("  lms-data        Fetch core data (materials, schedule, grades, questions) -> lms_data.json");
@@ -156,6 +158,13 @@ fn parse_args(args: &[String]) -> Result<(Command, bool)> {
         "login" => Command::Login,
         "logout" => Command::Logout,
         "mcp" => Command::Mcp,
+        "mcp-http" => Command::McpHttp {
+            addr: rest
+                .first()
+                .cloned()
+                .or_else(|| env::var("MCP_ADDR").ok().filter(|s| !s.is_empty()))
+                .unwrap_or_else(|| "127.0.0.1:8080".to_string()),
+        },
         "cache" => match rest.first().map(String::as_str) {
             Some("clear") => Command::CacheClear,
             _ => return Err(AppError::msg("Usage: nvu-scraper cache clear")),
@@ -289,6 +298,9 @@ fn run() -> Result<()> {
         Command::Mcp => {
             return mcp::serve();
         }
+        Command::McpHttp { addr } => {
+            return mcp::serve_http(&addr);
+        }
         Command::CacheClear => {
             clear_cache()?;
             eprintln!("Cache cleared");
@@ -378,7 +390,12 @@ fn run() -> Result<()> {
                 lms.download_url(&u, &outdir)?;
             }
         }
-        Command::Help | Command::Login | Command::Logout | Command::Mcp | Command::CacheClear => {
+        Command::Help
+        | Command::Login
+        | Command::Logout
+        | Command::Mcp
+        | Command::McpHttp { .. }
+        | Command::CacheClear => {
             unreachable!()
         }
     }
