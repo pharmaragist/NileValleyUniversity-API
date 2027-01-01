@@ -366,8 +366,8 @@ pub(crate) fn handle_message(msg: &Value, lms: Option<&Lms>) -> Option<Value> {
     Some(resp)
 }
 
-fn connect_lms() -> Option<Lms> {
-    Lms::from_saved_session().or_else(|| {
+pub(crate) fn serve() -> Result<()> {
+    let lms = Lms::from_saved_session().or_else(|| {
         let id = env::var("LMS_ID").unwrap_or_default();
         let key = env::var("LMS_KEY").unwrap_or_default();
         if id.is_empty() || key.is_empty() {
@@ -375,11 +375,7 @@ fn connect_lms() -> Option<Lms> {
         } else {
             Lms::connect(&id, &key).ok()
         }
-    })
-}
-
-pub(crate) fn serve() -> Result<()> {
-    let lms = connect_lms();
+    });
 
     let stdin = io::stdin();
     let mut stdout = io::stdout().lock();
@@ -401,137 +397,6 @@ pub(crate) fn serve() -> Result<()> {
         if let Some(resp) = handle_message(&msg, lms.as_ref()) {
             writeln!(stdout, "{resp}")?;
             stdout.flush()?;
-        }
-    }
-    Ok(())
-}
-
-fn write_http_response(stream: &mut std::net::TcpStream, status: &str, content_type: &str, body: &str) -> io::Result<()> {
-    write!(
-        stream,
-        "HTTP/1.1 {status}\r\n\
-         Content-Type: {content_type}\r\n\
-         Content-Length: {}\r\n\
-         Access-Control-Allow-Origin: *\r\n\
-         Access-Control-Allow-Headers: Content-Type, Authorization, Mcp-Session-Id\r\n\
-         Access-Control-Allow-Methods: POST, OPTIONS\r\n\
-         Connection: close\r\n\r\n{body}",
-        body.len()
-    )?;
-    stream.flush()
-}
-
-fn read_http_request(stream: &mut std::net::TcpStream) -> Option<(String, String, Option<String>, Vec<u8>)> {
-    use io::Read;
-    let mut buf = Vec::with_capacity(4096);
-    let mut tmp = [0u8; 4096];
-    let header_end = loop {
-        let n = stream.read(&mut tmp).ok()?;
-        if n == 0 {
-            return None;
-        }
-        buf.extend_from_slice(&tmp[..n]);
-        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            break pos + 4;
-        }
-        if buf.len() > 65536 {
-            return None;
-        }
-    };
-
-    let head = std::str::from_utf8(&buf[..header_end]).ok()?;
-    let mut lines = head.split("\r\n");
-    let first = lines.next()?;
-    let mut parts = first.split_whitespace();
-    let method = parts.next()?.to_string();
-    let path = parts.next()?.split('?').next().unwrap_or("/").to_string();
-
-    let mut content_len = 0usize;
-    let mut auth = None;
-    for line in lines {
-        if let Some((k, v)) = line.split_once(':') {
-            let key = k.trim().to_ascii_lowercase();
-            let val = v.trim();
-            if key == "content-length" {
-                content_len = val.parse::<usize>().ok()?;
-            } else if key == "authorization" {
-                auth = Some(val.to_string());
-            }
-        }
-    }
-    if content_len > 10 * 1024 * 1024 {
-        return None;
-    }
-
-    let mut body = buf[header_end..].to_vec();
-    while body.len() < content_len {
-        let n = stream.read(&mut tmp).ok()?;
-        if n == 0 {
-            break;
-        }
-        body.extend_from_slice(&tmp[..n]);
-    }
-    body.truncate(content_len);
-    Some((method, path, auth, body))
-}
-
-pub(crate) fn serve_http(addr: &str) -> Result<()> {
-    let listener = std::net::TcpListener::bind(addr)?;
-    let token = env::var("MCP_TOKEN").ok().filter(|s| !s.is_empty());
-    let lms = connect_lms();
-
-    eprintln!(
-        "nvu-lms Streamable HTTP MCP listening on http://{addr}/mcp (auth: {}, lms: {})",
-        if token.is_some() { "Bearer MCP_TOKEN" } else { "NONE" },
-        if lms.is_some() { "ready" } else { "unauthenticated" }
-    );
-
-    for stream in listener.incoming() {
-        let Ok(mut stream) = stream else { continue };
-        let Some((method, path, auth, body)) = read_http_request(&mut stream) else {
-            continue;
-        };
-
-        if path == "/health" && method == "GET" {
-            let _ = write_http_response(&mut stream, "200 OK", "application/json", r#"{"ok":true}"#);
-            continue;
-        }
-        if path != "/mcp" {
-            let _ = write_http_response(&mut stream, "404 Not Found", "application/json", r#"{"error":"Not found"}"#);
-            continue;
-        }
-        if method == "OPTIONS" {
-            let _ = write_http_response(&mut stream, "204 No Content", "text/plain", "");
-            continue;
-        }
-        if method != "POST" {
-            let _ = write_http_response(&mut stream, "405 Method Not Allowed", "application/json", r#"{"error":"Use POST /mcp"}"#);
-            continue;
-        }
-        if let Some(expected) = token.as_deref() {
-            let ok = auth.as_deref() == Some(&format!("Bearer {expected}"));
-            if !ok {
-                let _ = write_http_response(&mut stream, "401 Unauthorized", "application/json", r#"{"error":"Unauthorized"}"#);
-                continue;
-            }
-        }
-
-        let msg: Value = match serde_json::from_slice(&body) {
-            Ok(v) => v,
-            Err(e) => {
-                let err = rpc_err(Value::Null, -32700, format!("Parse error: {e}")).to_string();
-                let _ = write_http_response(&mut stream, "400 Bad Request", "application/json", &err);
-                continue;
-            }
-        };
-
-        match handle_message(&msg, lms.as_ref()) {
-            Some(resp) => {
-                let _ = write_http_response(&mut stream, "200 OK", "application/json", &resp.to_string());
-            }
-            None => {
-                let _ = write_http_response(&mut stream, "202 Accepted", "text/plain", "");
-            }
         }
     }
     Ok(())
