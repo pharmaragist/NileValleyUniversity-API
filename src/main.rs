@@ -1,3 +1,5 @@
+mod mcp;
+
 use regex::Regex;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -1628,6 +1630,7 @@ enum Command {
     Help,
     Login,
     Logout,
+    Mcp,
     CacheClear,
     LmsData,
     Materials,
@@ -1654,9 +1657,10 @@ enum Command {
 fn print_usage() {
     eprintln!("Usage: nvu-scraper <command> [options]");
     eprintln!();
-    eprintln!("Auth:");
+    eprintln!("Auth & Server:");
     eprintln!("  login           Sign in interactively with Student ID and password");
     eprintln!("  logout          Remove saved session cookies");
+    eprintln!("  mcp             Run stdio MCP server exposing all LMS endpoints as tools");
     eprintln!();
     eprintln!("Core commands:");
     eprintln!("  lms-data        Fetch core data (materials, schedule, grades, questions) -> lms_data.json");
@@ -1712,6 +1716,7 @@ fn parse_args(args: &[String]) -> Result<(Command, bool)> {
     let cmd = match cmd_str {
         "login" => Command::Login,
         "logout" => Command::Logout,
+        "mcp" => Command::Mcp,
         "cache" => match rest.first().map(String::as_str) {
             Some("clear") => Command::CacheClear,
             _ => return Err(AppError::msg("Usage: nvu-scraper cache clear")),
@@ -1829,6 +1834,9 @@ fn run() -> Result<()> {
             }
             eprintln!("Logged out.");
             return Ok(());
+        }
+        Command::Mcp => {
+            return mcp::serve();
         }
         Command::CacheClear => {
             let cd = cache_dir();
@@ -1957,7 +1965,7 @@ fn run() -> Result<()> {
                 lms.download_url(&u, &outdir)?;
             }
         }
-        Command::Help | Command::Login | Command::Logout | Command::CacheClear => unreachable!(),
+        Command::Help | Command::Login | Command::Logout | Command::Mcp | Command::CacheClear => unreachable!(),
     }
 
     Ok(())

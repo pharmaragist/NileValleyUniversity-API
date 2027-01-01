@@ -34,6 +34,7 @@ cargo test
 ```text
 nvu-scraper login                                 Sign in interactively (asks for Student ID & password, hidden echo)
 nvu-scraper logout                                Remove saved session cookies
+nvu-scraper mcp                                   Run stdio MCP server exposing all 36 tools
 nvu-scraper lms-data [--refresh]                  Fetch core data concurrently -> lms_data.json
 nvu-scraper materials [--refresh]                 Print materials JSON
 nvu-scraper schedule [--refresh]                  Print schedule JSON
@@ -54,6 +55,23 @@ nvu-scraper download --all [--dist DIR] [--workers N]
 nvu-scraper download --url URL [--dist DIR]
 nvu-scraper cache clear                           Remove ~/.lms_cache and LMS_DATA_FILE
 ```
+
+## MCP Server
+
+Run `nvu-scraper mcp` to expose all 36 LMS endpoints as Model Context Protocol (MCP) tools over stdio (JSON-RPC 2.0, zero extra dependencies):
+
+```json
+{
+  "mcpServers": {
+    "nvu-lms": {
+      "command": "/path/to/nvu-scraper",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Authenticate once with `nvu-scraper login` (or pass `LMS_ID`/`LMS_KEY` via `env`).
 
 ## Implemented Endpoints
 
