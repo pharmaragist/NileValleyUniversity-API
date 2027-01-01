@@ -35,7 +35,7 @@ cargo test
 nvu-scraper login                                 Sign in interactively (asks for Student ID & password, hidden echo)
 nvu-scraper logout                                Remove saved session cookies
 nvu-scraper mcp                                   Run stdio MCP server (42 tools, 10 resources, 3 prompts)
-nvu-scraper lms-data [--refresh]                  Fetch core data concurrently -> lms_data.json
+nvu-scraper lms-data [--refresh]                  Fetch core + academic snapshot concurrently -> lms_data.json
 nvu-scraper materials [--refresh]                 Print materials JSON
 nvu-scraper schedule [--refresh]                  Print schedule JSON
 nvu-scraper grades [--refresh]                    Print grades JSON
@@ -341,7 +341,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented. Methods marked `?` were re
 - [ ] Replace `serde_json::Value` with concrete types (`i64`/`String`) on fields whose upstream types are confirmed stable
 - [ ] Extract `src/lib.rs` so external Rust apps can consume `Lms` directly without shelling out to the CLI
 - [ ] Add integration tests using a local mock HTTP server covering login redirects, `SessionError` detection, and atomic cache writes
-- [ ] Wire `LMSService.qml` (in the NVU Quickshell plugin) to invoke the compiled `nvu-scraper` binary instead of `scraper.py`
+- [x] Wire `LMSService.qml` (in the NVU Quickshell plugin) to invoke the compiled `nvu-scraper` binary instead of `scraper.py`
 
 ## License
 
