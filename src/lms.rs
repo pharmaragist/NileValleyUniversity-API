@@ -488,7 +488,7 @@ pub(crate) struct QuizOrExam {
     in_progress: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(crate) struct AnnouncementsSummary {
     #[serde(rename = "AnnList", default)]
     items: Vec<serde_json::Value>,
@@ -517,6 +517,20 @@ pub(crate) struct LmsData {
     pub(crate) grades: GradesMap,
     #[serde(default)]
     pub(crate) questions: QuestionsMap,
+    #[serde(default)]
+    pub(crate) profile: Vec<StudentProfile>,
+    #[serde(default)]
+    pub(crate) gpa: Vec<GpaEntry>,
+    #[serde(default)]
+    pub(crate) absence: Vec<AbsenceRecord>,
+    #[serde(default)]
+    pub(crate) warnings: Vec<AbsenceWarning>,
+    #[serde(default)]
+    pub(crate) quizzes: Vec<QuizOrExam>,
+    #[serde(default)]
+    pub(crate) exams: Vec<QuizOrExam>,
+    #[serde(default)]
+    pub(crate) announcements: AnnouncementsSummary,
 }
 
 #[derive(Default, Clone)]
@@ -1643,16 +1657,42 @@ impl Lms {
     }
 
     pub(crate) fn refresh_all(&self, refresh: bool) -> Result<LmsData> {
-        let (materials, schedule, grades, questions) = thread::scope(|s| -> Result<_> {
+        let (
+            materials,
+            schedule,
+            grades,
+            questions,
+            profile,
+            gpa,
+            absence,
+            warnings,
+            quizzes,
+            exams,
+            announcements,
+        ) = thread::scope(|s| -> Result<_> {
             let m = s.spawn(|| self.get_materials(refresh));
             let sc = s.spawn(|| self.get_schedule(refresh));
             let g = s.spawn(|| self.get_grades(refresh));
             let q = s.spawn(|| self.get_question_bank(refresh));
+            let p = s.spawn(|| self.get_profile(refresh));
+            let gp = s.spawn(|| self.get_gpa(refresh));
+            let ab = s.spawn(|| self.get_absence(refresh));
+            let w = s.spawn(|| self.get_warnings(refresh));
+            let qz = s.spawn(|| self.get_quizzes(refresh));
+            let ex = s.spawn(|| self.get_exams(refresh));
+            let an = s.spawn(|| self.get_announcements(refresh));
             Ok((
                 m.join().map_err(|_| AppError::msg("Materials worker panicked"))??,
                 sc.join().map_err(|_| AppError::msg("Schedule worker panicked"))??,
                 g.join().map_err(|_| AppError::msg("Grades worker panicked"))??,
                 q.join().map_err(|_| AppError::msg("Questions worker panicked"))??,
+                p.join().ok().and_then(std::result::Result::ok).unwrap_or_default(),
+                gp.join().ok().and_then(std::result::Result::ok).unwrap_or_default(),
+                ab.join().ok().and_then(std::result::Result::ok).unwrap_or_default(),
+                w.join().ok().and_then(std::result::Result::ok).unwrap_or_default(),
+                qz.join().ok().and_then(std::result::Result::ok).unwrap_or_default(),
+                ex.join().ok().and_then(std::result::Result::ok).unwrap_or_default(),
+                an.join().ok().and_then(std::result::Result::ok).unwrap_or_default(),
             ))
         })?;
         let data = LmsData {
@@ -1660,6 +1700,13 @@ impl Lms {
             schedule,
             grades,
             questions,
+            profile,
+            gpa,
+            absence,
+            warnings,
+            quizzes,
+            exams,
+            announcements,
         };
         atomic_write_json(&lms_data_file(), &data, None)?;
         Ok(data)
